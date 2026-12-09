@@ -1,0 +1,153 @@
+import AppKit
+import Foundation
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem?
+    private let touchBar = TouchBarPresenter()
+    private let gateway = GatewayClient()
+    private var settingsWindow: NSWindow?
+    private var urlField: NSTextField?
+    private var tokenField: NSSecureTextField?
+    private var refreshing = false
+    private var gatewayText = "Gateway not configured"
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMenu()
+        _ = touchBar.install()
+        render()
+        refreshGateway()
+        Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.refreshGateway() }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { touchBar.uninstall() }
+
+    private func setupMenu() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.button?.title = "ClawBar"
+        let menu = NSMenu()
+        let status = NSMenuItem(title: gatewayText, action: nil, keyEquivalent: "")
+        status.tag = 10
+        menu.addItem(status)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Refresh", action: #selector(refreshMenu), keyEquivalent: "r"))
+        menu.addItem(NSMenuItem(title: "Configure Gateway…", action: #selector(showSettings), keyEquivalent: ","))
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit ClawBar", action: #selector(quit), keyEquivalent: "q"))
+        for entry in menu.items where entry.action != nil { entry.target = self }
+        item.menu = menu
+        statusItem = item
+    }
+
+    private func render() {
+        let metrics = LocalMetrics.read()
+        touchBar.update("\(gatewayText) · \(metrics.compactDescription)")
+        if let status = statusItem?.menu?.item(withTag: 10) { status.title = gatewayText }
+    }
+
+    @objc private func refreshMenu() { refreshGateway() }
+
+    private func refreshGateway() {
+        guard !refreshing else { return }
+        guard let rawURL = UserDefaults.standard.string(forKey: "gatewayURL"),
+              let url = URL(string: rawURL),
+              let token = KeychainStore.loadToken(for: url), !token.isEmpty else {
+            gatewayText = "Gateway not configured"
+            render()
+            return
+        }
+        refreshing = true
+        gatewayText = "Gateway connecting…"
+        render()
+        Task {
+            defer { refreshing = false }
+            do {
+                let snapshot = try await gateway.fetchSnapshot(url: url, token: token)
+                gatewayText = snapshot.shortStatus
+            } catch {
+                gatewayText = "Gateway offline · \(error.localizedDescription)"
+            }
+            render()
+        }
+    }
+
+    @objc private func showSettings() {
+        if let settingsWindow {
+            settingsWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 205), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.title = "ClawBar Gateway"
+        let url = NSTextField(string: UserDefaults.standard.string(forKey: "gatewayURL") ?? "wss://gateway.example.com")
+        url.placeholderString = "wss://your-gateway.example.com"
+        let token = NSSecureTextField()
+        token.placeholderString = "Shared Gateway token (stored per Gateway in Keychain)"
+        let hint = NSTextField(wrappingLabelWithString: "Use wss:// remotely; ws:// is allowed only on localhost. First connection may require approving this Mac with openclaw devices approve <requestId> on the Gateway host. Credentials stay in macOS Keychain.")
+        hint.textColor = .secondaryLabelColor
+        let save = NSButton(title: "Save and connect", target: self, action: #selector(saveSettings))
+
+        let stack = NSStackView(views: [Self.row("Gateway URL", url), Self.row("Token", token), hint, save])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let content = NSView()
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 18),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 18)
+        ])
+        window.contentView = content
+        urlField = url
+        tokenField = token
+        settingsWindow = window
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private static func row(_ label: String, _ field: NSView) -> NSStackView {
+        let title = NSTextField(labelWithString: label)
+        title.widthAnchor.constraint(equalToConstant: 90).isActive = true
+        field.widthAnchor.constraint(greaterThanOrEqualToConstant: 370).isActive = true
+        let row = NSStackView(views: [title, field])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 8
+        return row
+    }
+
+    @objc private func saveSettings() {
+        guard let raw = urlField?.stringValue.trimmingCharacters(in: .whitespacesAndNewlines),
+              let url = URL(string: raw), let scheme = url.scheme?.lowercased(),
+              url.host != nil,
+              scheme == "wss" || (scheme == "ws" && ["localhost", "127.0.0.1", "::1"].contains(url.host?.lowercased() ?? "")),
+              url.user == nil, url.password == nil else {
+            gatewayText = "Invalid Gateway URL"
+            render()
+            return
+        }
+        UserDefaults.standard.set(raw, forKey: "gatewayURL")
+        if let token = tokenField?.stringValue, !token.isEmpty {
+            do { try KeychainStore.saveToken(token, for: url) }
+            catch { gatewayText = "Could not save Gateway token to Keychain"; render(); return }
+        }
+        settingsWindow?.close()
+        settingsWindow = nil
+        urlField = nil
+        tokenField = nil
+        refreshGateway()
+    }
+
+    @objc private func quit() { NSApp.terminate(nil) }
+}
+
+let application = NSApplication.shared
+application.setActivationPolicy(.accessory)
+let delegate = AppDelegate()
+application.delegate = delegate
+application.run()

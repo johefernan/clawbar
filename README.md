@@ -6,7 +6,8 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 
 - Gateway connection/health and stale-data indication.
 - Active session and queue summary, plus the current model where available.
-- Linux Gateway host CPU, memory, disk, and uptime metrics.
+- Local Mac CPU, memory, disk, and uptime metrics.
+- Optional Gateway-host metrics if a read-only Linux host-stats source is configured.
 - A Touch Bar status layer and a small menu-bar settings/status menu.
 - Intel-compatible build and validation on the 2019 MacBook Pro 16-inch (`MacBookPro16,1`).
 

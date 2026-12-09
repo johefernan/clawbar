@@ -146,8 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func quit() { NSApp.terminate(nil) }
 }
 
-let application = NSApplication.shared
-application.setActivationPolicy(.accessory)
-let delegate = AppDelegate()
-application.delegate = delegate
-application.run()
+MainActor.assumeIsolated {
+    let application = NSApplication.shared
+    application.setActivationPolicy(.accessory)
+    let delegate = AppDelegate()
+    application.delegate = delegate
+    application.run()
+}

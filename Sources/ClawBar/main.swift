@@ -239,10 +239,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 rememberSharedToken(token, for: url)
             } catch { gatewayText = "Could not save Gateway token to Keychain"; render(); return }
         }
-        settingsWindow?.close()
-        settingsWindow = nil
-        urlField = nil
-        tokenField = nil
+        tokenField?.stringValue = ""
+        settingsWindow?.orderOut(nil)
         refreshGateway()
     }
 

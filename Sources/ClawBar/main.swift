@@ -94,13 +94,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 item.tag = 20 + index
                 item.isEnabled = false
                 let meters = showingStatusDetails ? statusMeters : hostMeters
-                if let meter = meters.first(where: { line.hasPrefix($0.title + ":") || line.hasPrefix($0.title + " ") }),
-                   let percent = meter.percent, let start = line.firstIndex(where: { $0 == "▰" || $0 == "▱" }) {
-                    let end = line[start...].firstIndex(where: { $0 != "▰" && $0 != "▱" }) ?? line.endIndex
-                    let title = NSMutableAttributedString(string: line)
-                    title.addAttribute(.foregroundColor, value: TouchBarPresenter.meterColor(title: meter.title, percent: percent), range: NSRange(start..<end, in: line))
-                    item.attributedTitle = title
+                let meter = meters.first(where: { line.hasPrefix($0.title + ":") || line.hasPrefix($0.title + " ") })
+                let iconTitle = meter?.title ?? line
+                let accent = MetricVisuals.accentColor(title: iconTitle, percent: meter?.percent)
+                item.image = MetricVisuals.symbolImage(for: iconTitle, color: accent, pointSize: 14)
+
+                let title = NSMutableAttributedString(string: line, attributes: [
+                    .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .regular),
+                    .foregroundColor: NSColor.labelColor
+                ])
+                let label = meter?.title ?? line.components(separatedBy: ":").first ?? line
+                let labelLength = min(label.utf16.count, line.utf16.count)
+                if labelLength > 0 {
+                    title.addAttributes([
+                        .font: NSFont.systemFont(ofSize: NSFont.systemFontSize, weight: .semibold),
+                        .foregroundColor: accent
+                    ], range: NSRange(location: 0, length: labelLength))
                 }
+                if let meter, meter.percent != nil, let percentEnd = line.firstIndex(of: "%") {
+                    let percentStart = line[..<percentEnd].lastIndex(where: { !$0.isNumber && $0 != "." }).map { line.index(after: $0) } ?? line.startIndex
+                    let percentAfter = line.index(after: percentEnd)
+                    title.addAttribute(.foregroundColor, value: accent, range: NSRange(percentStart..<percentAfter, in: line))
+                }
+                if let meter, let start = line.firstIndex(where: { $0 == "▰" || $0 == "▱" }) {
+                    let end = line[start...].firstIndex(where: { $0 != "▰" && $0 != "▱" }) ?? line.endIndex
+                    title.addAttribute(.foregroundColor, value: accent, range: NSRange(start..<end, in: line))
+                }
+                item.attributedTitle = title
                 menu.insertItem(item, at: 3 + index)
             }
         }

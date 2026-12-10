@@ -39,14 +39,20 @@ struct RegressionTests {
             do { try GatewayClient.validate(URL(string: address)!) } catch { rejected = true }
             expect(rejected, "reject unsafe endpoint")
         }
+        for label in ["CPU", "RAM", "Host Disk", "Context", "Cache", "Uptime", "Cost", "Tokens", "Heartbeat", "Compactions"] {
+            let image = MetricVisuals.symbolImage(for: label, color: .systemBlue)
+            expect(image != nil, "\(label) must map to an available SF Symbol")
+        }
         _ = NSApplication.shared
         let view = TouchBarPageView(frame: NSRect(x: 0, y: 0, width: 330, height: 24))
         for (index, title) in ["RAM", "Host Disk", "Context"].enumerated() {
             view.update(text: title, pageIndex: index, pageCount: 9, meter: GatewayMeter(title: title, detail: "numeric detail", percent: 50))
             expect(view.counterText == "\(index + 1)/9", "metric page counter must remain visible")
             let regions = view.layoutRegions
-            expect(!regions.counter.intersects(regions.title), "counter and title cannot overlap")
+            expect(!regions.counter.intersects(regions.symbol), "counter and symbol cannot overlap")
+            expect(!regions.symbol.intersects(regions.title), "symbol and label cannot overlap")
             expect(!regions.title.intersects(regions.track), "title and bar cannot overlap")
+            expect(NSImage(systemSymbolName: MetricVisuals.symbolName(for: title), accessibilityDescription: title) != nil, "metric must have an available SF Symbol")
             expect(regions.track.width > 100 && regions.track.height == 6 && view.bounds.contains(regions.track), "bar must retain a visible frame")
         }
         func render(_ existing: NSBitmapImageRep? = nil) -> NSBitmapImageRep {
@@ -61,6 +67,14 @@ struct RegressionTests {
         let x = Int(view.layoutRegions.track.minX + 10)
         let image = render()
         let barPixel = image.colorAt(x: x, y: 12)!.usingColorSpace(.deviceRGB)!
+        let symbolRegion = view.layoutRegions.symbol
+        let hasColoredSymbolPixels = (Int(symbolRegion.minX)..<Int(symbolRegion.maxX)).contains { column in
+            (Int(symbolRegion.minY)..<Int(symbolRegion.maxY)).contains { row in
+                let color = image.colorAt(x: column, y: row)!.usingColorSpace(.deviceRGB)!
+                return color.redComponent > 0.1 || color.greenComponent > 0.1 || color.blueComponent > 0.1
+            }
+        }
+        expect(hasColoredSymbolPixels, "metric SF Symbol must render visibly")
         let hasCounterPixels = (0..<34).contains { column in
             (0..<24).contains { row in
                 let color = image.colorAt(x: column, y: row)!.usingColorSpace(.deviceRGB)!

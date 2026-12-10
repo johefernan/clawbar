@@ -18,7 +18,7 @@
 ## Presentation
 
 - Status and Host are separate paged views. Status excludes host identity/CPU inventory, load, process memory, event-loop detail, and session counts. Host retains live CPU/RAM/disk meters.
-- Touch Bar content is drawn on one opaque single-row surface: page counter, metric/percentage, and colored bar have non-overlapping regions. No secondary grey text or nested stack can obscure the bar. Unknown percentages show plain text alongside the counter. Full numeric details remain in the menu/tooltips.
+- Touch Bar content is drawn on one opaque single-row surface: page counter, native SF Symbol, metric/percentage, and colored bar have non-overlapping regions. Labels use semibold system text, percentages use monospaced digits, and restrained semantic accents identify each metric. No secondary grey text or nested stack can obscure the bar. Unknown percentages show plain text alongside the counter. Full numeric details remain in the menu/tooltips.
 - Cache uses green/orange hit-rate colors; context uses blue at low usage; pressure metrics turn orange at 70% and red at 85%. Menu usage glyph bars receive the same colors.
 - The menu-bar tooltip includes the last successful update time.
 - Touch Bar presentation uses unsupported private DFRFoundation APIs; graceful absence and device-specific rendering still need testing on the target Mac.

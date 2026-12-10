@@ -8,7 +8,7 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 - Recent-session model and usage details where returned by the Gateway.
 - Gateway-host CPU/RAM/disk usage via read-only `system.info`; concise Status with RAM, Host Disk, uptime, and available session details.
 - Additional OpenClaw runtime and session context from the Gateway `status` RPC.
-- A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars; matching host-only and refresh choices are available in the menu-bar menu.
+- A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars and native per-metric SF Symbols; matching host-only and refresh choices are available in the menu-bar menu.
 - A custom monochrome claw mark for the menu-bar button, rendered as a template image so macOS adapts it to light and dark appearances.
 - Intel build targeting the 2019 MacBook Pro 16-inch (`MacBookPro16,1`); latest-change validation remains a release step.
 

@@ -10,6 +10,7 @@ swiftc -parse-as-library -framework AppKit -framework Security -framework Crypto
   "$ROOT/Sources/ClawBar/GatewayClient.swift" \
   "$ROOT/Sources/ClawBar/DeviceIdentity.swift" \
   "$ROOT/Sources/ClawBar/KeychainStore.swift" \
+  "$ROOT/Sources/ClawBar/MetricVisuals.swift" \
   "$ROOT/Sources/ClawBar/TouchBarPageView.swift" \
   "$ROOT/Tests/RegressionTests.swift" \
   -o "$ROOT/.build/tests/regressions"

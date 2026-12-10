@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tokenField: NSSecureTextField?
     private var refreshing = false
     private var gatewayText = "Gateway not configured"
+    private var cachedGatewayOrigin: String?
+    private var cachedGatewayToken: String?
     private var remoteDetails: [String] = []
     private var compactPages = ["Gateway not configured"]
     private var showingStatusDetails = false
@@ -76,11 +78,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshGateway()
     }
 
+    private func sharedToken(for url: URL) -> String? {
+        let origin = Self.gatewayOrigin(url)
+        if cachedGatewayOrigin == origin, let cachedGatewayToken { return cachedGatewayToken }
+        let token = KeychainStore.loadToken(for: url)
+        cachedGatewayOrigin = origin
+        cachedGatewayToken = token
+        return token
+    }
+
+    private func rememberSharedToken(_ token: String, for url: URL) {
+        cachedGatewayOrigin = Self.gatewayOrigin(url)
+        cachedGatewayToken = token
+    }
+
+    private static func gatewayOrigin(_ url: URL) -> String {
+        let scheme = url.scheme?.lowercased() ?? ""
+        let host = url.host?.lowercased() ?? ""
+        let port = url.port ?? (scheme == "wss" ? 443 : 80)
+        return "\(scheme)://\(host):\(port)"
+    }
+
     private func refreshGateway() {
         guard !refreshing else { return }
         guard let rawURL = UserDefaults.standard.string(forKey: "gatewayURL"),
               let url = URL(string: rawURL),
-              let token = KeychainStore.loadToken(for: url), !token.isEmpty else {
+              let token = sharedToken(for: url), !token.isEmpty else {
             gatewayText = "Gateway not configured"
             remoteDetails = []
             compactPages = [gatewayText]
@@ -168,8 +191,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         UserDefaults.standard.set(raw, forKey: "gatewayURL")
         if let token = tokenField?.stringValue, !token.isEmpty {
-            do { try KeychainStore.saveToken(token, for: url) }
-            catch { gatewayText = "Could not save Gateway token to Keychain"; render(); return }
+            do {
+                try KeychainStore.saveToken(token, for: url)
+                rememberSharedToken(token, for: url)
+            } catch { gatewayText = "Could not save Gateway token to Keychain"; render(); return }
         }
         settingsWindow?.close()
         settingsWindow = nil

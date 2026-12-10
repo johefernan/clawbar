@@ -25,7 +25,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         PrivateTouchBar.addTrayItem(item)
         let next = NSTouchBar()
         next.delegate = self
-        next.defaultItemIdentifiers = [Self.previousID, Self.textID, Self.nextID, Self.statusID]
+        next.defaultItemIdentifiers = [Self.textID, Self.previousID, Self.nextID, Self.statusID]
         bar = next
         PrivateTouchBar.setControlStripPresence(Self.trayID, true)
         PrivateTouchBar.present(next, placement: 1, trayID: Self.trayID)

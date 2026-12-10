@@ -39,7 +39,12 @@ enum GatewayClientError: LocalizedError {
     }
 }
 
+@MainActor
 final class GatewayClient {
+    private var cachedIdentity: DeviceIdentity?
+    private var cachedDeviceTokens: [String: String] = [:]
+    private var loadedDeviceTokenKeys = Set<String>()
+
     func fetchSnapshot(url: URL, token: String) async throws -> GatewaySnapshot {
         let (session, socket) = try await connectedSocket(url: url, token: token)
         defer {
@@ -79,8 +84,15 @@ final class GatewayClient {
                 throw GatewayClientError.missingChallenge
             }
 
-            let identity = try DeviceIdentity.loadOrCreate()
-            let authToken = KeychainStore.loadDeviceToken(for: identity.deviceID, gateway: url) ?? token
+            let identity: DeviceIdentity
+            if let cachedIdentity { identity = cachedIdentity }
+            else {
+                identity = try DeviceIdentity.loadOrCreate()
+                cachedIdentity = identity
+            }
+            let tokenKey = Self.deviceTokenKey(deviceID: identity.deviceID, gateway: url)
+            let deviceToken = try cachedDeviceToken(for: identity.deviceID, gateway: url, cacheKey: tokenKey)
+            let authToken = deviceToken ?? token
             let scopes = ["operator.read"]
             let payload = [
                 "v3", identity.deviceID, "cli", "cli", "operator", scopes.joined(separator: ","),
@@ -120,8 +132,10 @@ final class GatewayClient {
             guard grantedScopes == Set(["operator.read"]) else {
                 throw GatewayClientError.unexpectedScopes(Array(grantedScopes).sorted())
             }
-            if let deviceToken = auth?["deviceToken"] as? String, !deviceToken.isEmpty {
-                try KeychainStore.saveDeviceToken(deviceToken, for: identity.deviceID, gateway: url)
+            if let issuedToken = auth?["deviceToken"] as? String, !issuedToken.isEmpty, issuedToken != deviceToken {
+                try KeychainStore.saveDeviceToken(issuedToken, for: identity.deviceID, gateway: url)
+                cachedDeviceTokens[tokenKey] = issuedToken
+                loadedDeviceTokenKeys.insert(tokenKey)
             }
             return (session, socket)
         } catch {
@@ -129,6 +143,24 @@ final class GatewayClient {
             session.invalidateAndCancel()
             throw error
         }
+    }
+
+    private func cachedDeviceToken(for deviceID: String, gateway: URL, cacheKey: String) throws -> String? {
+        if let token = cachedDeviceTokens[cacheKey] { return token }
+        guard !loadedDeviceTokenKeys.contains(cacheKey) else { return nil }
+        loadedDeviceTokenKeys.insert(cacheKey)
+        if let token = KeychainStore.loadDeviceToken(for: deviceID, gateway: gateway) {
+            cachedDeviceTokens[cacheKey] = token
+            return token
+        }
+        return nil
+    }
+
+    private static func deviceTokenKey(deviceID: String, gateway: URL) -> String {
+        let scheme = gateway.scheme?.lowercased() ?? ""
+        let host = gateway.host?.lowercased() ?? ""
+        let port = gateway.port ?? (scheme == "wss" ? 443 : 80)
+        return "\(scheme)://\(host):\(port)|\(deviceID)"
     }
 
     private func call(_ method: String, params: [String: Any], over socket: URLSessionWebSocketTask) async throws -> Any {

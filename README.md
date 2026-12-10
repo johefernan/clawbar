@@ -21,23 +21,66 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 
 ## Status
 
-This is a source prototype. Earlier revisions have been built and visually tested by the maintainer on a Mac; each new revision still needs macOS build and target-device validation. It includes a menu-bar configuration UI with an adaptive template claw icon, a read-only Gateway WebSocket client requesting `operator.read`, Keychain token storage, paged Gateway-host metrics from `system.info`, and `/status`-style runtime/session details (model, token/cache usage, cost, context, and compactions when returned by the Gateway). The Touch Bar **Status** action refreshes detailed status; **Host** exits that view and shows only CPU, RAM, and disk usage with colored progress bars. Up/down buttons page the current view. Touch Bar meters include numeric details and page position; unknown percentages remain text rather than implying zero usage. Boundary navigation is disabled, and the menu tooltip shows the last successful update time. Session details follow the most recent Gateway session row, not necessarily the conversation you are viewing elsewhere. Settings persistence, Keychain behavior, and Touch Bar appearance still need regression testing on the target Mac.
+ClawBar has been **compiled and tested on the target Intel MacBook Pro with a Touch Bar** (`MacBookPro16,1`). It is a working source-built app under active development, not an untested concept.
+
+- **Automated validation:** [macOS CI for `8d83ab8`](https://github.com/johefernan/clawbar/actions/runs/48475883388) passed the regression checks and Intel app build.
+- **On-device testing:** the maintainer has tested Gateway connectivity, menu-bar information, and Touch Bar presentation. Real-device feedback continues to guide visual fixes.
+- **Current follow-up:** the latest Touch Bar layout repair (colored meters, visible page counters, and icon-only branding) still needs its own macOS build and on-device verification. Settings Save/close/reopen and Keychain prompt behavior also remain regression-test priorities; earlier successful builds do not establish that these issues are resolved.
+
+**Status** shows concise Gateway-host metrics and available runtime/session details; **Host** switches to Gateway-host CPU, RAM, and disk meters. Up/down buttons page the current view. Metrics with known percentages use colored bars; unavailable percentages remain text rather than implying zero usage. Full numeric details are available in the menu. Session details follow the Gateway's most recent session, which may not be the conversation currently open in another client.
+
+Persistent Touch Bar presentation uses the **unsupported private DFRFoundation API** and may behave differently across macOS releases. ClawBar is source-built and is not notarized or intended for Mac App Store distribution.
 
 ## Build and test
 
-On the Intel Mac, run `bash Scripts/build-app.sh`, then open `.build/ClawBar.app`. Configure a Gateway WebSocket URL and shared token from the ClawBar menu. The first connection signs the Gateway challenge with a persistent Ed25519 device identity and may require pairing approval on the Gateway host (`openclaw devices list`, then `openclaw devices approve <requestId>`); later connections use the issued device token. Device identity and tokens are stored in macOS Keychain. Remote endpoints must use `wss://`; plaintext `ws://` is restricted to localhost. The Linux Gateway is a remote data source, not the app build host.
+### Requirements
 
-The persistent Touch Bar presentation relies on the private DFRFoundation Touch Bar API used by the reference TouchBar Layers project. This API is unsupported and may change across macOS releases; ClawBar must handle its absence without disrupting the normal Touch Bar. This prototype is not intended for Mac App Store distribution.
+- An **Intel Mac running macOS 13 or later**; a MacBook Pro with a Touch Bar is required to test Touch Bar presentation. The build script targets `x86_64`.
+- Xcode Command Line Tools (`xcode-select --install`), including the Swift compiler and macOS SDK.
+- A reachable OpenClaw Gateway and its shared authentication token for live testing. Automated regression checks do not need a Gateway or token.
+
+### Build and launch
+
+From your local ClawBar checkout on the Mac:
+
+```bash
+cd /path/to/clawbar
+bash Scripts/test.sh
+bash Scripts/build-app.sh
+open .build/ClawBar.app
+```
+
+The build script compiles the Intel app and ad-hoc signs `.build/ClawBar.app`. Quit any already-running copy before opening a rebuilt version. To install it, quit ClawBar, copy the app bundle into `/Applications`, and launch that copy instead. No Swift package dependency installation is required.
+
+### Connect to OpenClaw
+
+1. Open **Settings** from the ClawBar menu-bar menu.
+2. Enter the Gateway WebSocket URL and shared token, then choose **Save and connect**. Remote connections require `wss://`; plaintext `ws://` is allowed only for localhost (for example, `ws://127.0.0.1:18789` when the Gateway is on the same Mac or reached through a local tunnel).
+3. If the Gateway requires device pairing, review and approve the request **on the Gateway host**:
+
+   ```bash
+   openclaw devices list
+   openclaw devices approve <requestId>
+   ```
+
+   Approve only the request belonging to your ClawBar installation. Subsequent connections use the issued device token.
+4. Check the menu-bar status, then use **Status**, **Host**, and the page arrows on the Touch Bar to verify live information.
+
+ClawBar stores its persistent Ed25519 identity and authentication tokens in macOS Keychain and requests only `operator.read`. Never put tokens in source files or shell commands. The Gateway may run on Linux, but the app and AppKit tests must be built and run on macOS.
+
+### After making changes
+
+Run `bash Scripts/test.sh` and `bash Scripts/build-app.sh` again, then relaunch the rebuilt app. [GitHub Actions](https://github.com/johefernan/clawbar/actions) runs both scripts for pushes and pull requests. A successful CI run confirms automated checks and compilation, not physical Touch Bar rendering or Keychain/Settings behavior; use the manual checklist below before a release.
 
 ## Regression checks
 
-Run `bash Scripts/test.sh` on macOS for deterministic parser, percentage, page-alignment, and URL-security checks. These tests do not connect to a Gateway or read/write Keychain. The included GitHub Actions workflow runs tests and an Intel app build after publication.
+Run `bash Scripts/test.sh` on macOS for deterministic parser, percentage, page-alignment, URL-security, and AppKit meter geometry/raster checks. These tests do not connect to a Gateway or read/write Keychain. The included GitHub Actions workflow runs tests and an Intel app build after publication.
 
 Manual checks before a release:
 
 - Save Settings, reopen it, use the red close button, and reopen again; ClawBar should remain running.
 - Save a different endpoint while a refresh is active; old data must not replace the new endpoint view.
-- Check dark/light menu appearance and two-line meters on the real Touch Bar.
+- Check dark/light menu appearance and single-row meters and visible page counters on the real Touch Bar.
 - Verify missing/denied Keychain access does not repeatedly prompt on timer refreshes.
 - Stop or stall the Gateway and confirm the UI eventually reports failure and can refresh again.
 

@@ -16,11 +16,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private var pageIndex = 0
     private var bar: NSTouchBar?
     private var trayItem: NSCustomTouchBarItem?
-    private weak var pageLabel: NSTextField?
-    private weak var meterRow: NSStackView?
-    private weak var meterTitle: NSTextField?
-    private weak var meterProgress: MeterBarView?
-    private weak var meterDetail: NSTextField?
+    private weak var pageView: TouchBarPageView?
     private weak var previousButton: NSButton?
     private weak var nextButton: NSButton?
     private var meters: [GatewayMeter] = []
@@ -55,45 +51,21 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         PrivateTouchBar.setControlStripPresence(Self.trayID, false)
         bar = nil
         trayItem = nil
-        pageLabel = nil
-        meterRow = nil
-        meterTitle = nil
-        meterProgress = nil
-        meterDetail = nil
+        pageView = nil
         previousButton = nil
         nextButton = nil
     }
 
-    private var currentPage: String {
-        guard pages.indices.contains(pageIndex) else { return "ClawBar" }
-        return "\(pageIndex + 1)/\(pages.count)  \(pages[pageIndex])"
-    }
-
     private func renderCurrentPage() {
-        pageLabel?.stringValue = currentPage
         previousButton?.isEnabled = pageIndex > 0
         nextButton?.isEnabled = pageIndex + 1 < pages.count
-        guard meters.indices.contains(pageIndex), let percent = meters[pageIndex].percent, percent.isFinite else {
-            pageLabel?.isHidden = false
-            meterRow?.isHidden = true
-            return
-        }
-        let meter = meters[pageIndex]
-        let value = min(100, max(0, percent))
-        meterTitle?.stringValue = "\(meter.title) \(Int(value.rounded()))%"
-        meterDetail?.stringValue = "\(pageIndex + 1)/\(pages.count)  \(meter.detail)"
-        meterProgress?.isHidden = false
-        meterProgress?.percent = value
-        meterProgress?.tint = Self.meterColor(title: meter.title, percent: value)
-        pageLabel?.isHidden = true
-        meterRow?.isHidden = false
+        guard pages.indices.contains(pageIndex) else { return }
+        let meter = meters.indices.contains(pageIndex) ? meters[pageIndex] : nil
+        pageView?.update(text: pages[pageIndex], pageIndex: pageIndex, pageCount: pages.count, meter: meter)
     }
 
     static func meterColor(title: String, percent: Double) -> NSColor {
-        if title == "Cache" { return percent >= 80 ? .systemGreen : .systemOrange }
-        if percent >= 85 { return .systemRed }
-        if percent >= 70 { return .systemOrange }
-        return title == "Context" ? .systemBlue : .systemGreen
+        TouchBarPageView.meterColor(title: title, percent: percent)
     }
 
     @objc private func previousPage() {
@@ -124,65 +96,22 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         switch identifier {
         case Self.logoID:
             let item = NSCustomTouchBarItem(identifier: identifier)
-            let button = NSButton(title: "ClawBar", image: ClawBarIcon.image(), target: self, action: #selector(showStatus))
+            let button = NSButton(image: ClawBarIcon.image(), target: self, action: #selector(showStatus))
             button.isBordered = false
-            button.imagePosition = .imageLeading
-            button.font = .systemFont(ofSize: 10, weight: .semibold)
+            button.imagePosition = .imageOnly
             button.toolTip = "ClawBar · OpenClaw Gateway"
             item.view = button
             return item
         case Self.textID:
             let item = NSCustomTouchBarItem(identifier: identifier)
-            let container = NSView()
-            let label = NSTextField(labelWithString: currentPage)
-            label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-            label.textColor = .labelColor
-            label.lineBreakMode = .byTruncatingTail
-            label.cell?.usesSingleLineMode = true
-            let title = NSTextField(labelWithString: "")
-            title.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
-            title.textColor = .labelColor
-            title.lineBreakMode = .byTruncatingTail
-            title.cell?.usesSingleLineMode = true
-            let progress = MeterBarView()
-            let metric = NSStackView(views: [title, progress])
-            metric.orientation = .horizontal
-            metric.alignment = .centerY
-            metric.spacing = 8
-            let detail = NSTextField(labelWithString: "")
-            detail.font = .monospacedDigitSystemFont(ofSize: 9, weight: .regular)
-            detail.textColor = .secondaryLabelColor
-            detail.lineBreakMode = .byTruncatingTail
-            detail.cell?.usesSingleLineMode = true
-            let row = NSStackView(views: [metric, detail])
-            row.orientation = .vertical
-            row.alignment = .centerY
-            row.spacing = 1
-            row.isHidden = true
-            container.addSubview(label)
-            container.addSubview(row)
-            label.translatesAutoresizingMaskIntoConstraints = false
-            row.translatesAutoresizingMaskIntoConstraints = false
+            let view = TouchBarPageView(frame: NSRect(x: 0, y: 0, width: 330, height: 24))
+            view.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
-                container.widthAnchor.constraint(equalToConstant: 330),
-                container.heightAnchor.constraint(equalToConstant: 24),
-                label.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                label.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                label.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-                row.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-                row.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-                row.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-                title.widthAnchor.constraint(equalToConstant: 112),
-                progress.widthAnchor.constraint(equalToConstant: 198),
-                progress.heightAnchor.constraint(equalToConstant: 6),
-                detail.widthAnchor.constraint(equalTo: container.widthAnchor)
+                view.widthAnchor.constraint(equalToConstant: 330),
+                view.heightAnchor.constraint(equalToConstant: 24)
             ])
-            pageLabel = label
-            meterRow = row
-            meterTitle = title
-            meterProgress = progress
-            meterDetail = detail
-            item.view = container
+            pageView = view
+            item.view = view
             renderCurrentPage()
             return item
         case Self.previousID:
@@ -206,23 +135,6 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         if identifier == Self.nextID { nextButton = button }
         renderCurrentPage()
         return item
-    }
-}
-
-@MainActor
-private final class MeterBarView: NSView {
-    var percent: Double = 0 { didSet { needsDisplay = true } }
-    var tint: NSColor = .systemGreen { didSet { needsDisplay = true } }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let track = bounds.insetBy(dx: 0.5, dy: 1)
-        NSColor.tertiaryLabelColor.withAlphaComponent(0.35).setFill()
-        NSBezierPath(roundedRect: track, xRadius: track.height / 2, yRadius: track.height / 2).fill()
-        let fillWidth = track.width * CGFloat(min(100, max(0, percent))) / 100
-        guard fillWidth > 0 else { return }
-        let fill = NSRect(x: track.minX, y: track.minY, width: fillWidth, height: track.height)
-        tint.setFill()
-        NSBezierPath(roundedRect: fill, xRadius: fill.height / 2, yRadius: fill.height / 2).fill()
     }
 }
 

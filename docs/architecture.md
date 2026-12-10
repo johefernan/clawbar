@@ -18,13 +18,13 @@
 ## Presentation
 
 - Status and Host are separate paged views. Status excludes host identity/CPU inventory, load, process memory, event-loop detail, and session counts. Host retains live CPU/RAM/disk meters.
-- Touch Bar meters show a percent/bar row plus a small numeric-detail/page row. Unknown percentages use readable full-width text instead of an empty or truncated meter.
+- Touch Bar content is drawn on one opaque single-row surface: page counter, metric/percentage, and colored bar have non-overlapping regions. No secondary grey text or nested stack can obscure the bar. Unknown percentages show plain text alongside the counter. Full numeric details remain in the menu/tooltips.
 - Cache uses green/orange hit-rate colors; context uses blue at low usage; pressure metrics turn orange at 70% and red at 85%. Menu usage glyph bars receive the same colors.
 - The menu-bar tooltip includes the last successful update time.
 - Touch Bar presentation uses unsupported private DFRFoundation APIs; graceful absence and device-specific rendering still need testing on the target Mac.
 
 ## Validation
 
-`bash Scripts/test.sh` compiles a no-network, no-Keychain-access regression executable on macOS. It checks percentage units, malformed/partial metric data, page alignment, and URL security rules. `bash Scripts/build-app.sh` builds the Intel app. A GitHub Actions macOS workflow runs both after publication.
+`bash Scripts/test.sh` compiles a no-network, no-Keychain-access regression executable on macOS. It checks percentage units, malformed/partial metric data, page alignment, URL security rules, and AppKit meter geometry/raster output (including colored fill, counter pixels, and repaint clearing). `bash Scripts/build-app.sh` builds the Intel app. A GitHub Actions macOS workflow runs both after publication.
 
 Neither compilation nor parser tests replace target-Mac checks for Settings Save/close/reopen, Touch Bar layout, dark/light appearance, pairing, and Keychain prompts.

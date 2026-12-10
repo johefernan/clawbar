@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 
 @main
 struct RegressionTests {
@@ -38,6 +39,40 @@ struct RegressionTests {
             do { try GatewayClient.validate(URL(string: address)!) } catch { rejected = true }
             expect(rejected, "reject unsafe endpoint")
         }
+        _ = NSApplication.shared
+        let view = TouchBarPageView(frame: NSRect(x: 0, y: 0, width: 330, height: 24))
+        for (index, title) in ["RAM", "Host Disk", "Context"].enumerated() {
+            view.update(text: title, pageIndex: index, pageCount: 9, meter: GatewayMeter(title: title, detail: "numeric detail", percent: 50))
+            expect(view.counterText == "\(index + 1)/9", "metric page counter must remain visible")
+            let regions = view.layoutRegions
+            expect(!regions.counter.intersects(regions.title), "counter and title cannot overlap")
+            expect(!regions.title.intersects(regions.track), "title and bar cannot overlap")
+            expect(regions.track.width > 100 && regions.track.height == 6 && view.bounds.contains(regions.track), "bar must retain a visible frame")
+        }
+        func render(_ existing: NSBitmapImageRep? = nil) -> NSBitmapImageRep {
+            let bitmap = existing ?? NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 330, pixelsHigh: 24, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)!
+            view.draw(view.bounds)
+            NSGraphicsContext.restoreGraphicsState()
+            return bitmap
+        }
+        view.update(text: "RAM detail", pageIndex: 0, pageCount: 9, meter: GatewayMeter(title: "RAM", detail: "RAM detail", percent: 50))
+        let x = Int(view.layoutRegions.track.minX + 10)
+        let image = render()
+        let barPixel = image.colorAt(x: x, y: 12)!.usingColorSpace(.deviceRGB)!
+        let hasCounterPixels = (0..<34).contains { column in
+            (0..<24).contains { row in
+                let color = image.colorAt(x: column, y: row)!.usingColorSpace(.deviceRGB)!
+                return color.redComponent > 0.5 && color.greenComponent > 0.5 && color.blueComponent > 0.5
+            }
+        }
+        expect(hasCounterPixels, "counter must actually draw visible pixels")
+        expect(barPixel.greenComponent > barPixel.redComponent && barPixel.greenComponent > barPixel.blueComponent, "RAM fill must render green, not grey")
+        view.update(text: "", pageIndex: 3, pageCount: 9, meter: nil)
+        let clearedPixel = render(image).colorAt(x: x, y: 12)!.usingColorSpace(.deviceRGB)!
+        expect(clearedPixel.redComponent < 0.01 && clearedPixel.greenComponent < 0.01 && clearedPixel.blueComponent < 0.01, "text-page redraw must clear the previous meter")
+        expect(view.counterText == "4/9" && view.displayPercent == nil, "plain pages retain counters without a meter")
         print("Passed \(checks) regression checks (no network or Keychain access).")
     }
 }

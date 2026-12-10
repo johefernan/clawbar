@@ -1,21 +1,30 @@
-# Architecture (working notes)
+# Architecture
 
-## Process split
+## Data and privilege boundary
 
-- **ClawBar on macOS:** native Touch Bar/menu-bar UI and local Mac metrics.
-- **OpenClaw Gateway on Linux:** remote source for Gateway health and read-only session/model summaries. The Mac app must not assume it can inspect Linux host resources directly.
-- **Optional Linux host metrics:** the documented Gateway protocol carries node.host.stats from a connected node. Decide whether to add a least-privilege Linux node/sensor for Gateway-host metrics; do not invent a private endpoint or expose an unauthenticated metrics port.
+- ClawBar is a native macOS menu-bar/Touch Bar client. All displayed host metrics come from the authenticated Gateway `system.info` RPC, not the Mac.
+- The WebSocket connection requests exactly `operator.read` and rejects unexpected granted scopes. Remote URLs require `wss://`; plaintext is limited to localhost.
+- The only application RPCs are `health`, `status`, `system.info`, and `sessions.list`. No session actions, messaging, shell access, or Gateway configuration writes.
+- Ed25519 identity and Gateway credentials live in Keychain. A failed/denied Keychain read throws rather than being mistaken for a missing identity.
 
-## Gateway client
+## Refresh and settings lifecycle
 
-- Use the documented Gateway WebSocket client protocol and the narrowest read-only operator scope (operator.read) that supports the chosen summary.
-- Device pairing/authentication must be completed through the supported Gateway flow. Store any device credential in the macOS Keychain; never put it in source, logs, screenshots, or GitHub Actions.
-- Bootstrap health/status and a bounded session roster; refresh at a modest interval and show stale/offline state instead of implying old values are live.
-- No session actions, messaging, shell access, or configuration mutation.
+- Refresh every 30 seconds with a single in-flight fetch. Requests made during a fetch are coalesced into one follow-up; the superseded result is not displayed.
+- Each connection/fetch has an explicit 20-second socket-cancellation deadline and a 2 MiB incoming-message limit. These complement URLSession timeouts.
+- Shared-token cache includes missing/error results to avoid repeated automatic Keychain prompts. Opening Settings retries a missing/denied shared-token read. Successful credentials remain cached.
+- Settings are Swift-owned (`isReleasedWhenClosed = false`). Save clears the secure field and hides the window; the red close button must not release it independently of ARC.
+- A new endpoint is persisted only after its supplied token was saved successfully. Old endpoint data is cleared when saving.
 
-## Open implementation questions
+## Presentation
 
-- Confirm the Mac's macOS version before selecting the deployment target.
-- Verify the exact read RPCs and scopes against the Gateway's advertised methods before implementation.
-- Choose whether the initial host metrics view should cover only the Mac (available locally) or also the Linux Gateway (requires a supported stats source).
-- Validate the Touch Bar lifecycle and reconnect behavior on the Intel MacBookPro16,1; Linux can run static checks but cannot prove the macOS UI.
+- Status and Host are separate paged views. Status excludes host identity/CPU inventory, load, process memory, event-loop detail, and session counts. Host retains live CPU/RAM/disk meters.
+- Touch Bar meters show a percent/bar row plus a small numeric-detail/page row. Unknown percentages use readable full-width text instead of an empty or truncated meter.
+- Cache uses green/orange hit-rate colors; context uses blue at low usage; pressure metrics turn orange at 70% and red at 85%. Menu usage glyph bars receive the same colors.
+- The menu-bar tooltip includes the last successful update time.
+- Touch Bar presentation uses unsupported private DFRFoundation APIs; graceful absence and device-specific rendering still need testing on the target Mac.
+
+## Validation
+
+`bash Scripts/test.sh` compiles a no-network, no-Keychain-access regression executable on macOS. It checks percentage units, malformed/partial metric data, page alignment, and URL security rules. `bash Scripts/build-app.sh` builds the Intel app. A GitHub Actions macOS workflow runs both after publication.
+
+Neither compilation nor parser tests replace target-Mac checks for Settings Save/close/reopen, Touch Bar layout, dark/light appearance, pairing, and Keychain prompts.

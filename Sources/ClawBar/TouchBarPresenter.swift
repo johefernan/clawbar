@@ -20,6 +20,9 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private weak var meterRow: NSStackView?
     private weak var meterTitle: NSTextField?
     private weak var meterProgress: MeterBarView?
+    private weak var meterDetail: NSTextField?
+    private weak var previousButton: NSButton?
+    private weak var nextButton: NSButton?
     private var meters: [GatewayMeter] = []
     var onStatus: (() -> Void)?
     var onHost: (() -> Void)?
@@ -56,6 +59,9 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         meterRow = nil
         meterTitle = nil
         meterProgress = nil
+        meterDetail = nil
+        previousButton = nil
+        nextButton = nil
     }
 
     private var currentPage: String {
@@ -65,28 +71,29 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     private func renderCurrentPage() {
         pageLabel?.stringValue = currentPage
-        guard meters.indices.contains(pageIndex) else {
+        previousButton?.isEnabled = pageIndex > 0
+        nextButton?.isEnabled = pageIndex + 1 < pages.count
+        guard meters.indices.contains(pageIndex), let percent = meters[pageIndex].percent, percent.isFinite else {
             pageLabel?.isHidden = false
             meterRow?.isHidden = true
             return
         }
         let meter = meters[pageIndex]
-        let value = meter.percent.map { Int($0.rounded()) }
-        meterTitle?.stringValue = value.map { "\(meter.title) \($0)%" } ?? meter.detail
-        meterProgress?.isHidden = value == nil
-        if let value {
-            meterProgress?.percent = Double(value)
-            meterProgress?.tint = Self.meterColor(title: meter.title, percent: Double(value))
-        }
+        let value = min(100, max(0, percent))
+        meterTitle?.stringValue = "\(meter.title) \(Int(value.rounded()))%"
+        meterDetail?.stringValue = "\(pageIndex + 1)/\(pages.count)  \(meter.detail)"
+        meterProgress?.isHidden = false
+        meterProgress?.percent = value
+        meterProgress?.tint = Self.meterColor(title: meter.title, percent: value)
         pageLabel?.isHidden = true
         meterRow?.isHidden = false
     }
 
-    private static func meterColor(title: String, percent: Double) -> NSColor {
+    static func meterColor(title: String, percent: Double) -> NSColor {
         if title == "Cache" { return percent >= 80 ? .systemGreen : .systemOrange }
         if percent >= 85 { return .systemRed }
         if percent >= 70 { return .systemOrange }
-        return .systemGreen
+        return title == "Context" ? .systemBlue : .systemGreen
     }
 
     @objc private func previousPage() {
@@ -138,10 +145,19 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             title.lineBreakMode = .byTruncatingTail
             title.cell?.usesSingleLineMode = true
             let progress = MeterBarView()
-            let row = NSStackView(views: [title, progress])
-            row.orientation = .horizontal
+            let metric = NSStackView(views: [title, progress])
+            metric.orientation = .horizontal
+            metric.alignment = .centerY
+            metric.spacing = 8
+            let detail = NSTextField(labelWithString: "")
+            detail.font = .monospacedDigitSystemFont(ofSize: 9, weight: .regular)
+            detail.textColor = .secondaryLabelColor
+            detail.lineBreakMode = .byTruncatingTail
+            detail.cell?.usesSingleLineMode = true
+            let row = NSStackView(views: [metric, detail])
+            row.orientation = .vertical
             row.alignment = .centerY
-            row.spacing = 8
+            row.spacing = 1
             row.isHidden = true
             container.addSubview(label)
             container.addSubview(row)
@@ -158,12 +174,14 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
                 row.centerYAnchor.constraint(equalTo: container.centerYAnchor),
                 title.widthAnchor.constraint(equalToConstant: 112),
                 progress.widthAnchor.constraint(equalToConstant: 198),
-                progress.heightAnchor.constraint(equalToConstant: 6)
+                progress.heightAnchor.constraint(equalToConstant: 6),
+                detail.widthAnchor.constraint(equalTo: container.widthAnchor)
             ])
             pageLabel = label
             meterRow = row
             meterTitle = title
             meterProgress = progress
+            meterDetail = detail
             item.view = container
             renderCurrentPage()
             return item
@@ -182,7 +200,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     private func button(identifier: NSTouchBarItem.Identifier, title: String, action: Selector) -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: identifier)
-        item.view = NSButton(title: title, target: self, action: action)
+        let button = NSButton(title: title, target: self, action: action)
+        item.view = button
+        if identifier == Self.previousID { previousButton = button }
+        if identifier == Self.nextID { nextButton = button }
+        renderCurrentPage()
         return item
     }
 }

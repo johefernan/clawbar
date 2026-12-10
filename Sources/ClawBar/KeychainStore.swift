@@ -5,23 +5,23 @@ import Security
 enum KeychainStore {
     private static let service = "com.johefernan.clawbar"
 
-    static func loadToken(for gateway: URL) -> String? {
-        loadString(account: gatewayAccount("shared-token", for: gateway))
+    static func loadToken(for gateway: URL) throws -> String? {
+        try loadString(account: gatewayAccount("shared-token", for: gateway))
     }
 
     static func saveToken(_ token: String, for gateway: URL) throws {
         try saveData(Data(token.utf8), account: gatewayAccount("shared-token", for: gateway))
     }
 
-    static func loadDeviceToken(for deviceID: String, gateway: URL) -> String? {
-        loadString(account: gatewayAccount("device-token-\(deviceID)", for: gateway))
+    static func loadDeviceToken(for deviceID: String, gateway: URL) throws -> String? {
+        try loadString(account: gatewayAccount("device-token-\(deviceID)", for: gateway))
     }
 
     static func saveDeviceToken(_ token: String, for deviceID: String, gateway: URL) throws {
         try saveData(Data(token.utf8), account: gatewayAccount("device-token-\(deviceID)", for: gateway))
     }
 
-    static func loadData(account: String) -> Data? {
+    static func loadData(account: String) throws -> Data? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
@@ -30,7 +30,9 @@ enum KeychainStore {
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
         return result as? Data
     }
 
@@ -51,8 +53,8 @@ enum KeychainStore {
         }
     }
 
-    private static func loadString(account: String) -> String? {
-        guard let data = loadData(account: account) else { return nil }
+    private static func loadString(account: String) throws -> String? {
+        guard let data = try loadData(account: account) else { return nil }
         return String(data: data, encoding: .utf8)
     }
 

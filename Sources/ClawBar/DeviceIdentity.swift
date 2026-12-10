@@ -8,7 +8,7 @@ struct DeviceIdentity {
 
     static func loadOrCreate() throws -> DeviceIdentity {
         let raw: Data
-        if let stored = KeychainStore.loadData(account: "device-identity-ed25519-private") {
+        if let stored = try KeychainStore.loadData(account: "device-identity-ed25519-private") {
             raw = stored
         } else {
             let generated = Curve25519.Signing.PrivateKey()

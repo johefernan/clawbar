@@ -1,0 +1,14 @@
+name: macOS build and regression tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run regression checks
+        run: bash Scripts/test.sh
+      - name: Build Intel macOS app
+        run: bash Scripts/build-app.sh

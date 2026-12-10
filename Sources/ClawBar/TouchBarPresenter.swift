@@ -5,6 +5,7 @@ import ObjectiveC.runtime
 @MainActor
 final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private static let trayID = "com.johefernan.clawbar.tray"
+    private static let logoID = NSTouchBarItem.Identifier("com.johefernan.clawbar.logo")
     private static let textID = NSTouchBarItem.Identifier("com.johefernan.clawbar.info")
     private static let previousID = NSTouchBarItem.Identifier("com.johefernan.clawbar.previous")
     private static let nextID = NSTouchBarItem.Identifier("com.johefernan.clawbar.next")
@@ -31,7 +32,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         PrivateTouchBar.addTrayItem(item)
         let next = NSTouchBar()
         next.delegate = self
-        next.defaultItemIdentifiers = [Self.textID, Self.previousID, Self.nextID, Self.hostID, Self.statusID]
+        next.defaultItemIdentifiers = [Self.logoID, Self.textID, Self.previousID, Self.nextID, Self.hostID, Self.statusID]
         bar = next
         PrivateTouchBar.setControlStripPresence(Self.trayID, true)
         PrivateTouchBar.present(next, placement: 1, trayID: Self.trayID)
@@ -114,6 +115,13 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier identifier: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
         switch identifier {
+        case Self.logoID:
+            let item = NSCustomTouchBarItem(identifier: identifier)
+            let button = NSButton(image: Self.openClawLogo(), target: self, action: #selector(showStatus))
+            button.isBordered = false
+            button.toolTip = "OpenClaw"
+            item.view = button
+            return item
         case Self.textID:
             let item = NSCustomTouchBarItem(identifier: identifier)
             let container = NSView()
@@ -170,6 +178,36 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         }
     }
 
+    private static func openClawLogo() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18))
+        image.lockFocus()
+        NSColor.labelColor.setStroke()
+        NSColor.labelColor.setFill()
+        let claws = NSBezierPath()
+        claws.lineWidth = 1.7
+        claws.lineCapStyle = .round
+        claws.lineJoinStyle = .round
+        claws.move(to: NSPoint(x: 8.0, y: 9.0))
+        claws.curve(to: NSPoint(x: 3.0, y: 13.0), controlPoint1: NSPoint(x: 5.5, y: 8.8), controlPoint2: NSPoint(x: 4.0, y: 10.4))
+        claws.curve(to: NSPoint(x: 4.1, y: 16.0), controlPoint1: NSPoint(x: 1.9, y: 14.6), controlPoint2: NSPoint(x: 2.8, y: 16.7))
+        claws.curve(to: NSPoint(x: 7.4, y: 13.0), controlPoint1: NSPoint(x: 5.5, y: 15.6), controlPoint2: NSPoint(x: 6.5, y: 14.1))
+        claws.move(to: NSPoint(x: 10.0, y: 9.0))
+        claws.curve(to: NSPoint(x: 15.0, y: 13.0), controlPoint1: NSPoint(x: 12.5, y: 8.8), controlPoint2: NSPoint(x: 14.0, y: 10.4))
+        claws.curve(to: NSPoint(x: 13.9, y: 16.0), controlPoint1: NSPoint(x: 16.1, y: 14.6), controlPoint2: NSPoint(x: 15.2, y: 16.7))
+        claws.curve(to: NSPoint(x: 10.6, y: 13.0), controlPoint1: NSPoint(x: 12.5, y: 15.6), controlPoint2: NSPoint(x: 11.5, y: 14.1))
+        claws.stroke()
+        let tail = NSBezierPath()
+        tail.lineWidth = 1.7
+        tail.lineCapStyle = .round
+        tail.move(to: NSPoint(x: 9.0, y: 9.0))
+        tail.curve(to: NSPoint(x: 9.0, y: 2.5), controlPoint1: NSPoint(x: 7.8, y: 6.8), controlPoint2: NSPoint(x: 7.8, y: 4.0))
+        tail.curve(to: NSPoint(x: 11.5, y: 2.0), controlPoint1: NSPoint(x: 9.8, y: 1.1), controlPoint2: NSPoint(x: 11.0, y: 1.2))
+        tail.stroke()
+        NSBezierPath(ovalIn: NSRect(x: 7.0, y: 7.0, width: 4.0, height: 4.0)).fill()
+        image.unlockFocus()
+        image.isTemplate = true
+        return image
+    }
     private func button(identifier: NSTouchBarItem.Identifier, title: String, action: Selector) -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: identifier)
         item.view = NSButton(title: title, target: self, action: action)

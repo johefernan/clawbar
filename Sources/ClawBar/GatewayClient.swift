@@ -283,33 +283,17 @@ final class GatewayClient {
             let cpu = systemInfo?["cpuModel"] as? String
             lines.append("Host CPU: \(count) cores\(cpu.map { " · " + $0 } ?? "")")
         }
-        if let load = systemInfo?["loadAverage"] as? [NSNumber], load.count >= 3 {
-            lines.append(String(format: "Host load (1/5/15m): %.2f / %.2f / %.2f", load[0].doubleValue, load[1].doubleValue, load[2].doubleValue))
+        if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]), total > 0 {
+            let used = total - min(total, free)
+            let percent = Double(used) * 100 / Double(total)
+            lines.append(String(format: "🧠 RAM %.0f%% %@ · %@ / %@", percent, visualBar(percent), bytes(used, style: .memory), bytes(total, style: .memory)))
         }
-        if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]) {
-            lines.append("Host RAM: \(bytes(total - min(total, free), style: .memory)) used / \(bytes(total, style: .memory))")
+        if let total = integer(systemInfo?["diskTotalBytes"]), let free = integer(systemInfo?["diskAvailableBytes"]), total > 0 {
+            let used = total - min(total, free)
+            let percent = Double(used) * 100 / Double(total)
+            lines.append("💽 Host Disk \(bytes(free, style: .file)) free · \(visualBar(percent))")
         }
-        if let total = integer(systemInfo?["diskTotalBytes"]), let free = integer(systemInfo?["diskAvailableBytes"]) {
-            lines.append("Gateway disk: \(bytes(free, style: .file)) free / \(bytes(total, style: .file))")
-        }
-        var processParts: [String] = []
-        if let uptime = integer(systemInfo?["uptimeMs"]) { processParts.append("up \(duration(uptime))") }
-        if let version = systemInfo?["nodeVersion"] as? String { processParts.append("Node \(version)") }
-        if let memory = systemInfo?["processMemory"] as? [String: Any], let rss = integer(memory["rssBytes"]) {
-            processParts.append("RSS \(bytes(rss, style: .memory))")
-            if let heap = integer(memory["heapUsedBytes"]) { processParts.append("heap \(bytes(heap, style: .memory))") }
-        }
-        if !processParts.isEmpty { lines.append("Gateway process: " + processParts.joined(separator: " · ")) }
-        if let event = systemInfo?["eventLoop"] as? [String: Any] {
-            let p99 = number(event["delayP99Ms"]).map { String(format: "p99 %.0fms", $0) }
-            let utilization = number(event["utilization"]).map { String(format: "loop %.0f%%", $0 * 100) }
-            let health = event["degraded"] as? Bool == true ? "degraded" : "healthy"
-            let parts = [health, p99, utilization].compactMap { $0 }
-            if !parts.isEmpty { lines.append("Gateway event loop: " + parts.joined(separator: " · ")) }
-            if let cpu = event["cpuBreakdown"] as? [String: Any], let host = number(cpu["hostUtilization"]) {
-                lines.append(String(format: "Host CPU utilization: %.0f%%", host * 100))
-            }
-        }
+        if let uptime = integer(systemInfo?["uptimeMs"]) { lines.append("⏱ Uptime \(duration(uptime))") }
         if let version = openClawVersion(status) { lines.append("OpenClaw: \(version)") }
         appendSessionDetails(status: status, sessionRows: sessionRows, to: &lines)
         if let heartbeat = status?["heartbeat"] as? [String: Any],
@@ -330,12 +314,11 @@ final class GatewayClient {
             let cpu = systemInfo?["cpuModel"] as? String
             pages.append("CPU \(cores) cores\(cpu.map { " · " + $0 } ?? "")")
         }
-        if let load = systemInfo?["loadAverage"] as? [NSNumber], load.count > 0 { pages.append(String(format: "Load %.2f", load[0].doubleValue)) }
         if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]) {
             pages.append("RAM \(bytes(total - min(total, free), style: .memory)) used / \(bytes(total, style: .memory))")
         }
         if let total = integer(systemInfo?["diskTotalBytes"]), let free = integer(systemInfo?["diskAvailableBytes"]) {
-            pages.append("Disk \(bytes(free, style: .file)) free / \(bytes(total, style: .file))")
+            pages.append("Host Disk \(bytes(free, style: .file)) free / \(bytes(total, style: .file))")
         }
         return pages.isEmpty ? ["Gateway status unavailable"] : pages
     }
@@ -346,20 +329,25 @@ final class GatewayClient {
         let cpuValue = firstMetric(["hostUtilization", "cpuUsage", "cpuUsagePercent", "hostCPUPercent"], in: [cpuBreakdown, eventLoop, systemInfo])
         let cpuPercent = cpuValue.map { min(100, max(0, $0 <= 1 ? $0 * 100 : $0)) }
         let cpuCount = integer(systemInfo?["cpuCount"])
-        let load = (systemInfo?["loadAverage"] as? [NSNumber])?.first?.doubleValue
-        var cpuDetail = cpuPercent.map { String(format: "CPU: %.0f%% used", $0) } ?? load.map { String(format: "CPU: load %.2f", $0) } ?? "CPU: usage unavailable"
+        var cpuDetail = cpuPercent.map { String(format: "CPU: %.0f%% used", $0) } ?? "CPU: usage unavailable"
         if let cpuCount { cpuDetail += " · \(cpuCount) cores" }
         let ram = hostUsage(total: integer(systemInfo?["memoryTotalBytes"]), free: integer(systemInfo?["memoryFreeBytes"]), style: .memory, label: "RAM")
-        let disk = hostUsage(total: integer(systemInfo?["diskTotalBytes"]), free: integer(systemInfo?["diskAvailableBytes"]), style: .file, label: "Disk")
+        let disk = hostUsage(total: integer(systemInfo?["diskTotalBytes"]), free: integer(systemInfo?["diskAvailableBytes"]), style: .file, label: "Host Disk")
         return [
             GatewayMeter(title: "CPU", detail: cpuDetail, percent: cpuPercent),
             GatewayMeter(title: "RAM", detail: ram.detail, percent: ram.percent),
-            GatewayMeter(title: "Disk", detail: disk.detail, percent: disk.percent)
+            GatewayMeter(title: "Host Disk", detail: disk.detail, percent: disk.percent)
         ]
     }
 
     private static func hostOnlyPages(systemInfo: [String: Any]?) -> [String] {
         hostMeters(systemInfo: systemInfo).map(\.detail)
+    }
+
+    private static func visualBar(_ percent: Double, width: Int = 8) -> String {
+        let normalized = min(100, max(0, percent))
+        let filled = Int((normalized / 100 * Double(width)).rounded())
+        return String(repeating: "▰", count: filled) + String(repeating: "▱", count: width - filled)
     }
 
     private static func hostUsage(total: UInt64?, free: UInt64?, style: ByteCountFormatter.CountStyle, label: String) -> (detail: String, percent: Double?) {
@@ -403,7 +391,7 @@ final class GatewayClient {
         let usageCandidates = [responseUsage, lastUsage, nestedUsage, usage, recent, row, status]
         if let input = firstMetric(["inputTokens", "lastInputTokens", "promptTokens", "input", "tokensIn"], in: usageCandidates),
            let output = firstMetric(["outputTokens", "lastOutputTokens", "completionTokens", "output", "tokensOut"], in: usageCandidates) {
-            lines.append("Tokens: \(plainCount(input)) in / \(plainCount(output)) out")
+            lines.append("🔢 \(compactCount(input)) in · \(compactCount(output)) out")
         }
         let cacheRead = firstMetric(["cacheRead", "cacheReadTokens", "cacheReadInputTokens", "cachedTokens"], in: usageCandidates)
         let cacheWrite = firstMetric(["cacheWrite", "cacheWriteTokens", "cacheCreationInputTokens"], in: usageCandidates)
@@ -415,26 +403,28 @@ final class GatewayClient {
         let costObject = usageCandidates.compactMap { $0?["cost"] as? [String: Any] }.first
         let cost = firstMetric(["estimatedCost", "estimatedCostUsd", "lastCost", "lastReplyCost", "costUsd", "totalCost", "cost"], in: usageCandidates)
             ?? firstMetric(["total", "totalCost", "estimated", "usd"], in: [costObject])
-        if let cost { lines.append(String(format: "Cost: $%.4f estimated", cost)) }
+        if let cost { lines.append(String(format: "💵 $%.4f estimated", cost)) }
         if let cacheRead {
             let hitRate = firstMetric(["cacheHitPercent", "cacheHitRate"], in: usageCandidates).map { $0 <= 1 ? $0 * 100 : $0 }
                 ?? (input.map { cacheRead * 100 / max(cacheRead + $0, 1) })
             let newTokens = cacheWrite.flatMap { $0 > 0 ? $0 : nil } ?? input ?? cacheWrite ?? output
             let hitText = hitRate.map { String(format: "%.0f%% hit", $0) } ?? "hit rate unavailable"
             let newText = newTokens.map { ", \(compactCount($0)) new" } ?? ""
-            lines.append("Cache: \(hitText) · \(compactCount(cacheRead)) cached\(newText)")
+            let hitPercent = hitRate ?? 0
+            lines.append("🗄️ Cache \(hitText) \(visualBar(hitPercent)) · \(compactCount(cacheRead)) cached\(newText)")
         }
         if let context {
             let used = totalTokens
             if let used {
-                let percentUsed = percent.map { $0 <= 1 ? $0 * 100 : $0 } ?? (context > 0 ? used * 100 / context : 0)
-                lines.append("Context: \(compactCount(used))/\(compactCount(context)) (\(Int(percentUsed))%)")
+                let rawPercentUsed = percent.map { $0 <= 1 ? $0 * 100 : $0 } ?? (context > 0 ? used * 100 / context : 0)
+                let percentUsed = min(100, max(0, rawPercentUsed))
+                lines.append("📚 Context \(compactCount(used))/\(compactCount(context)) · \(Int(percentUsed))% \(visualBar(percentUsed))")
             } else {
-                lines.append("Context window: \(compactCount(context)) tokens")
+                lines.append("📚 Context window \(compactCount(context))")
             }
         }
         if let compactions = firstMetric(["compactionCount", "compactions"], in: [recent, row, status]) {
-            lines.append("Compactions: \(plainCount(compactions))")
+            lines.append("🧹 Compactions \(plainCount(compactions))")
         }
     }
 

@@ -2,12 +2,20 @@ import AppKit
 import Darwin
 import ObjectiveC.runtime
 
+@MainActor
 final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private static let trayID = "com.johefernan.clawbar.tray"
-    private static let itemID = NSTouchBarItem.Identifier("com.johefernan.clawbar.status")
-    private var text = "ClawBar · starting"
+    private static let textID = NSTouchBarItem.Identifier("com.johefernan.clawbar.info")
+    private static let previousID = NSTouchBarItem.Identifier("com.johefernan.clawbar.previous")
+    private static let nextID = NSTouchBarItem.Identifier("com.johefernan.clawbar.next")
+    private static let statusID = NSTouchBarItem.Identifier("com.johefernan.clawbar.status")
+
+    private var pages = ["ClawBar · starting"]
+    private var pageIndex = 0
     private var bar: NSTouchBar?
     private var trayItem: NSCustomTouchBarItem?
+    private weak var pageLabel: NSTextField?
+    var onStatus: (() -> Void)?
 
     func install() -> Bool {
         guard PrivateTouchBar.available else { return false }
@@ -15,13 +23,19 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         item.view = NSButton(title: "ClawBar", target: self, action: #selector(showStatus))
         trayItem = item
         PrivateTouchBar.addTrayItem(item)
-        showStatus()
+        let next = NSTouchBar()
+        next.delegate = self
+        next.defaultItemIdentifiers = [Self.previousID, Self.textID, Self.nextID, Self.statusID]
+        bar = next
+        PrivateTouchBar.setControlStripPresence(Self.trayID, true)
+        PrivateTouchBar.present(next, placement: 1, trayID: Self.trayID)
         return true
     }
 
-    func update(_ value: String) {
-        text = value
-        showStatus()
+    func update(_ newPages: [String]) {
+        pages = newPages.isEmpty ? ["Gateway status unavailable"] : newPages
+        pageIndex = min(pageIndex, pages.count - 1)
+        pageLabel?.stringValue = currentPage
     }
 
     func uninstall() {
@@ -30,26 +44,59 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         PrivateTouchBar.setControlStripPresence(Self.trayID, false)
         bar = nil
         trayItem = nil
+        pageLabel = nil
+    }
+
+    private var currentPage: String {
+        guard pages.indices.contains(pageIndex) else { return "ClawBar" }
+        return "\(pageIndex + 1)/\(pages.count)  \(pages[pageIndex])"
+    }
+
+    @objc private func previousPage() {
+        guard pageIndex > 0 else { return }
+        pageIndex -= 1
+        pageLabel?.stringValue = currentPage
+    }
+
+    @objc private func nextPage() {
+        guard pageIndex + 1 < pages.count else { return }
+        pageIndex += 1
+        pageLabel?.stringValue = currentPage
     }
 
     @objc private func showStatus() {
-        guard PrivateTouchBar.available else { return }
-        if let bar { PrivateTouchBar.dismiss(bar) }
-        let next = NSTouchBar()
-        next.delegate = self
-        next.defaultItemIdentifiers = [Self.itemID]
-        bar = next
-        PrivateTouchBar.setControlStripPresence(Self.trayID, true)
-        PrivateTouchBar.present(next, placement: 1, trayID: Self.trayID)
+        pageIndex = 0
+        pageLabel?.stringValue = currentPage
+        onStatus?()
     }
 
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier identifier: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
-        guard identifier == Self.itemID else { return nil }
+        switch identifier {
+        case Self.textID:
+            let item = NSCustomTouchBarItem(identifier: identifier)
+            let label = NSTextField(labelWithString: currentPage)
+            label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+            label.textColor = .labelColor
+            label.lineBreakMode = .byTruncatingTail
+            label.cell?.usesSingleLineMode = true
+            label.widthAnchor.constraint(equalToConstant: 330).isActive = true
+            pageLabel = label
+            item.view = label
+            return item
+        case Self.previousID:
+            return button(identifier: identifier, title: "▲", action: #selector(previousPage))
+        case Self.nextID:
+            return button(identifier: identifier, title: "▼", action: #selector(nextPage))
+        case Self.statusID:
+            return button(identifier: identifier, title: "Status", action: #selector(showStatus))
+        default:
+            return nil
+        }
+    }
+
+    private func button(identifier: NSTouchBarItem.Identifier, title: String, action: Selector) -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: identifier)
-        let label = NSTextField(labelWithString: text)
-        label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        label.textColor = .labelColor
-        item.view = label
+        item.view = NSButton(title: title, target: self, action: action)
         return item
     }
 }

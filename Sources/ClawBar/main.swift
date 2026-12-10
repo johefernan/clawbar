@@ -12,10 +12,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var refreshing = false
     private var gatewayText = "Gateway not configured"
     private var remoteDetails: [String] = []
-    private var touchBarText = "Gateway not configured"
+    private var compactPages = ["Gateway not configured"]
+    private var showingStatusDetails = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenu()
+        touchBar.onStatus = { [weak self] in self?.showStatus() }
         _ = touchBar.install()
         render()
         refreshGateway()
@@ -48,7 +50,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func render() {
-        touchBar.update(touchBarText)
+        if showingStatusDetails {
+            touchBar.update(remoteDetails.isEmpty ? [gatewayText] : remoteDetails)
+        } else {
+            touchBar.update(compactPages)
+        }
         if let status = statusItem?.menu?.item(withTag: 10) { status.title = gatewayText }
         if let menu = statusItem?.menu {
             for item in menu.items where item.tag >= 20 { menu.removeItem(item) }
@@ -62,7 +68,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    @objc private func refreshMenu() { refreshGateway() }
+    @objc private func refreshMenu() { showStatus() }
+
+    private func showStatus() {
+        showingStatusDetails = true
+        render()
+        refreshGateway()
+    }
 
     private func refreshGateway() {
         guard !refreshing else { return }
@@ -71,13 +83,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let token = KeychainStore.loadToken(for: url), !token.isEmpty else {
             gatewayText = "Gateway not configured"
             remoteDetails = []
-            touchBarText = gatewayText
+            compactPages = [gatewayText]
             render()
             return
         }
         refreshing = true
         gatewayText = "Gateway connecting…"
-        touchBarText = gatewayText
+        compactPages = [gatewayText]
         remoteDetails = []
         render()
         Task {
@@ -86,11 +98,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let snapshot = try await gateway.fetchSnapshot(url: url, token: token)
                 gatewayText = snapshot.shortStatus
                 remoteDetails = snapshot.detailLines
-                touchBarText = snapshot.touchBarText
+                compactPages = snapshot.touchBarPages
             } catch {
                 gatewayText = "Gateway offline · \(error.localizedDescription)"
                 remoteDetails = []
-                touchBarText = gatewayText
+                compactPages = [gatewayText]
             }
             render()
         }

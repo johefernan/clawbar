@@ -4,7 +4,7 @@ struct GatewaySnapshot {
     let sessionCount: Int?
     let model: String?
     let detailLines: [String]
-    let touchBarText: String
+    let touchBarPages: [String]
     let updatedAt: Date
 
     var shortStatus: String {
@@ -41,70 +41,10 @@ enum GatewayClientError: LocalizedError {
 
 final class GatewayClient {
     func fetchSnapshot(url: URL, token: String) async throws -> GatewaySnapshot {
-        try Self.validate(url)
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 12
-        configuration.timeoutIntervalForResource = 20
-        let session = URLSession(configuration: configuration)
-        let socket = session.webSocketTask(with: url)
-        socket.resume()
+        let (session, socket) = try await connectedSocket(url: url, token: token)
         defer {
             socket.cancel(with: .goingAway, reason: nil)
             session.invalidateAndCancel()
-        }
-
-        let challenge = try await receiveObject(from: socket)
-        guard challenge["type"] as? String == "event",
-              challenge["event"] as? String == "connect.challenge",
-              let challengePayload = challenge["payload"] as? [String: Any],
-              let nonce = challengePayload["nonce"] as? String,
-              let signedAt = (challengePayload["ts"] as? NSNumber)?.int64Value, signedAt >= 0 else {
-            throw GatewayClientError.missingChallenge
-        }
-
-        let identity = try DeviceIdentity.loadOrCreate()
-        let authToken = KeychainStore.loadDeviceToken(for: identity.deviceID, gateway: url) ?? token
-        let scopes = ["operator.read"]
-        let payload = [
-            "v3", identity.deviceID, "cli", "cli", "operator", scopes.joined(separator: ","),
-            String(signedAt), authToken, nonce, "macos", "mac"
-        ].joined(separator: "|")
-        let device: [String: Any] = [
-            "id": identity.deviceID, "publicKey": identity.publicKeyBase64URL,
-            "signature": try identity.sign(payload), "signedAt": signedAt, "nonce": nonce
-        ]
-
-        let connectID = UUID().uuidString
-        let connect: [String: Any] = [
-            "type": "req", "id": connectID, "method": "connect",
-            "params": [
-                "minProtocol": 4, "maxProtocol": 4,
-                "client": ["id": "cli", "version": "0.1.0", "platform": "macos", "deviceFamily": "mac", "mode": "cli"],
-                "role": "operator", "scopes": scopes,
-                "caps": [], "commands": [], "permissions": [String: Bool](),
-                "auth": ["token": authToken], "device": device,
-                "locale": Locale.current.identifier, "userAgent": "ClawBar/0.1.0"
-            ]
-        ]
-        try await send(connect, over: socket)
-        let hello = try await response(for: connectID, from: socket)
-        guard hello["ok"] as? Bool == true else {
-            let message = Self.errorMessage(hello)
-            let details = (hello["error"] as? [String: Any])?["details"] as? [String: Any]
-            if details?["code"] as? String == "PAIRING_REQUIRED",
-               let requestID = details?["requestId"] as? String {
-                throw GatewayClientError.pairingRequired(requestID)
-            }
-            throw GatewayClientError.handshakeRejected(message)
-        }
-        let helloPayload = hello["payload"] as? [String: Any]
-        let auth = helloPayload?["auth"] as? [String: Any]
-        let grantedScopes = Set(auth?["scopes"] as? [String] ?? [])
-        guard grantedScopes == Set(["operator.read"]) else {
-            throw GatewayClientError.unexpectedScopes(Array(grantedScopes).sorted())
-        }
-        if let deviceToken = auth?["deviceToken"] as? String, !deviceToken.isEmpty {
-            try KeychainStore.saveDeviceToken(deviceToken, for: identity.deviceID, gateway: url)
         }
 
         _ = try await call("health", params: [:], over: socket)
@@ -115,9 +55,80 @@ final class GatewayClient {
         let summary = Self.statusObject(status)
         let count = Self.statusSessionCount(summary) ?? (sessions == nil ? nil : rows.count)
         let model = Self.modelName(summary)
-        let details = Self.detailLines(status: summary, systemInfo: systemInfo as? [String: Any], sessionCount: count)
-        let touchBar = Self.touchBarText(systemInfo: systemInfo as? [String: Any], sessionCount: count)
-        return GatewaySnapshot(sessionCount: count, model: model, detailLines: details, touchBarText: touchBar, updatedAt: Date())
+        let info = systemInfo as? [String: Any]
+        let details = Self.detailLines(status: summary, systemInfo: info, sessionCount: count)
+        let pages = Self.compactPages(status: summary, systemInfo: info)
+        return GatewaySnapshot(sessionCount: count, model: model, detailLines: details, touchBarPages: pages, updatedAt: Date())
+    }
+
+    private func connectedSocket(url: URL, token: String) async throws -> (URLSession, URLSessionWebSocketTask) {
+        try Self.validate(url)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 12
+        configuration.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: configuration)
+        let socket = session.webSocketTask(with: url)
+        socket.resume()
+        do {
+            let challenge = try await receiveObject(from: socket)
+            guard challenge["type"] as? String == "event",
+                  challenge["event"] as? String == "connect.challenge",
+                  let challengePayload = challenge["payload"] as? [String: Any],
+                  let nonce = challengePayload["nonce"] as? String,
+                  let signedAt = (challengePayload["ts"] as? NSNumber)?.int64Value, signedAt >= 0 else {
+                throw GatewayClientError.missingChallenge
+            }
+
+            let identity = try DeviceIdentity.loadOrCreate()
+            let authToken = KeychainStore.loadDeviceToken(for: identity.deviceID, gateway: url) ?? token
+            let scopes = ["operator.read"]
+            let payload = [
+                "v3", identity.deviceID, "cli", "cli", "operator", scopes.joined(separator: ","),
+                String(signedAt), authToken, nonce, "macos", "mac"
+            ].joined(separator: "|")
+            let device: [String: Any] = [
+                "id": identity.deviceID, "publicKey": identity.publicKeyBase64URL,
+                "signature": try identity.sign(payload), "signedAt": signedAt, "nonce": nonce
+            ]
+
+            let connectID = UUID().uuidString
+            let connect: [String: Any] = [
+                "type": "req", "id": connectID, "method": "connect",
+                "params": [
+                    "minProtocol": 4, "maxProtocol": 4,
+                    "client": ["id": "cli", "version": "0.1.0", "platform": "macos", "deviceFamily": "mac", "mode": "cli"],
+                    "role": "operator", "scopes": scopes,
+                    "caps": [], "commands": [], "permissions": [String: Bool](),
+                    "auth": ["token": authToken], "device": device,
+                    "locale": Locale.current.identifier, "userAgent": "ClawBar/0.1.0"
+                ]
+            ]
+            try await send(connect, over: socket)
+            let hello = try await response(for: connectID, from: socket)
+            guard hello["ok"] as? Bool == true else {
+                let message = Self.errorMessage(hello)
+                let details = (hello["error"] as? [String: Any])?["details"] as? [String: Any]
+                if details?["code"] as? String == "PAIRING_REQUIRED",
+                   let requestID = details?["requestId"] as? String {
+                    throw GatewayClientError.pairingRequired(requestID)
+                }
+                throw GatewayClientError.handshakeRejected(message)
+            }
+            let helloPayload = hello["payload"] as? [String: Any]
+            let auth = helloPayload?["auth"] as? [String: Any]
+            let grantedScopes = Set(auth?["scopes"] as? [String] ?? [])
+            guard grantedScopes == Set(["operator.read"]) else {
+                throw GatewayClientError.unexpectedScopes(Array(grantedScopes).sorted())
+            }
+            if let deviceToken = auth?["deviceToken"] as? String, !deviceToken.isEmpty {
+                try KeychainStore.saveDeviceToken(deviceToken, for: identity.deviceID, gateway: url)
+            }
+            return (session, socket)
+        } catch {
+            socket.cancel(with: .goingAway, reason: nil)
+            session.invalidateAndCancel()
+            throw error
+        }
     }
 
     private func call(_ method: String, params: [String: Any], over socket: URLSessionWebSocketTask) async throws -> Any {
@@ -186,16 +197,30 @@ final class GatewayClient {
 
     private static func modelName(_ status: [String: Any]?) -> String? {
         let sessions = status?["sessions"] as? [String: Any]
-        if let model = (sessions?["defaults"] as? [String: Any])?["model"] as? String { return model }
         if let sessions,
            let recent = sessions["recent"] as? [[String: Any]], let first = recent.first {
-            for key in ["selectedModel", "model", "configuredModel"] {
-                if let value = first[key] as? String, !value.isEmpty { return value }
+            let provider = (first["provider"] as? String) ?? (first["modelProvider"] as? String)
+            for key in ["selectedModel", "model", "modelId", "configuredModel"] {
+                if let value = first[key] as? String, !value.isEmpty {
+                    if value.contains("/") { return value }
+                    if let provider { return "\(provider)/\(value)" }
+                    return value
+                }
             }
+            if let value = first["modelDisplayName"] as? String, !value.isEmpty { return value }
         }
+        if let model = (sessions?["defaults"] as? [String: Any])?["model"] as? String { return model }
         for key in ["model", "defaultModel", "primaryModel"] {
             if let value = status?[key] as? String { return value }
         }
+        return nil
+    }
+
+    private static func openClawVersion(_ status: [String: Any]?) -> String? {
+        for key in ["runtimeVersion", "openclawVersion", "version", "gatewayVersion"] {
+            if let value = status?[key] as? String, !value.isEmpty { return value }
+        }
+        if let gateway = status?["gateway"] as? [String: Any], let value = gateway["version"] as? String { return value }
         return nil
     }
 
@@ -236,7 +261,7 @@ final class GatewayClient {
                 lines.append(String(format: "Host CPU utilization: %.0f%%", host * 100))
             }
         }
-        if let version = status?["runtimeVersion"] as? String { lines.append("OpenClaw: \(version)") }
+        if let version = openClawVersion(status) { lines.append("OpenClaw: \(version)") }
         if let model = modelName(status), !model.isEmpty { lines.append("Default/recent model: \(model)") }
         if let sessions = status?["sessions"] as? [String: Any] {
             let defaults = sessions["defaults"] as? [String: Any]
@@ -260,16 +285,23 @@ final class GatewayClient {
         return lines
     }
 
-    private static func touchBarText(systemInfo: [String: Any]?, sessionCount: Int?) -> String {
-        var parts = ["Gateway"]
-        if let os = systemInfo?["osLabel"] as? String { parts.append(os) }
-        if let cores = integer(systemInfo?["cpuCount"]) { parts.append("\(cores)c") }
-        if let load = (systemInfo?["loadAverage"] as? [NSNumber])?.first { parts.append(String(format: "load %.1f", load.doubleValue)) }
-        if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]) {
-            parts.append("RAM \(bytes(total - min(total, free), style: .memory))/\(bytes(total, style: .memory))")
+    private static func compactPages(status: [String: Any]?, systemInfo: [String: Any]?) -> [String] {
+        var pages: [String] = []
+        if let version = openClawVersion(status) { pages.append("OpenClaw \(version)") }
+        if let model = modelName(status) { pages.append("Model \(model)") } else { pages.append("Model unavailable") }
+        if let host = systemInfo?["machineName"] as? String, let os = systemInfo?["osLabel"] as? String { pages.append("Host \(host) · \(os)") }
+        if let cores = integer(systemInfo?["cpuCount"]) {
+            let cpu = systemInfo?["cpuModel"] as? String
+            pages.append("CPU \(cores) cores\(cpu.map { " · " + $0 } ?? "")")
         }
-        if let sessionCount { parts.append("\(sessionCount) sessions") }
-        return parts.joined(separator: " · ")
+        if let load = systemInfo?["loadAverage"] as? [NSNumber], load.count > 0 { pages.append(String(format: "Load %.2f", load[0].doubleValue)) }
+        if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]) {
+            pages.append("RAM \(bytes(total - min(total, free), style: .memory)) used / \(bytes(total, style: .memory))")
+        }
+        if let total = integer(systemInfo?["diskTotalBytes"]), let free = integer(systemInfo?["diskAvailableBytes"]) {
+            pages.append("Disk \(bytes(free, style: .file)) free / \(bytes(total, style: .file))")
+        }
+        return pages.isEmpty ? ["Gateway status unavailable"] : pages
     }
 
     private static func integer(_ value: Any?) -> UInt64? {

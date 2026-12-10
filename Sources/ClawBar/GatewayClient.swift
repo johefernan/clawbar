@@ -64,7 +64,7 @@ final class GatewayClient {
         let authToken = KeychainStore.loadDeviceToken(for: identity.deviceID, gateway: url) ?? token
         let scopes = ["operator.read"]
         let payload = [
-            "v3", identity.deviceID, "cli", "operator", "operator", scopes.joined(separator: ","),
+            "v3", identity.deviceID, "cli", "cli", "operator", scopes.joined(separator: ","),
             String(signedAt), authToken, nonce, "macos", "mac"
         ].joined(separator: "|")
         let device: [String: Any] = [
@@ -77,7 +77,7 @@ final class GatewayClient {
             "type": "req", "id": connectID, "method": "connect",
             "params": [
                 "minProtocol": 4, "maxProtocol": 4,
-                "client": ["id": "cli", "version": "0.1.0", "platform": "macos", "deviceFamily": "mac", "mode": "operator"],
+                "client": ["id": "cli", "version": "0.1.0", "platform": "macos", "deviceFamily": "mac", "mode": "cli"],
                 "role": "operator", "scopes": scopes,
                 "caps": [], "commands": [], "permissions": [String: Bool](),
                 "auth": ["token": authToken], "device": device,

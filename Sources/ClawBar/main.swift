@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tokenField: NSSecureTextField?
     private var refreshing = false
     private var gatewayText = "Gateway not configured"
+    private var remoteDetails: [String] = []
+    private var touchBarText = "Gateway not configured"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupMenu()
@@ -32,6 +34,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.tag = 10
         menu.addItem(status)
         menu.addItem(.separator())
+        let detailsHeader = NSMenuItem(title: "Gateway host and OpenClaw status", action: nil, keyEquivalent: "")
+        detailsHeader.tag = 19
+        detailsHeader.isEnabled = false
+        menu.addItem(detailsHeader)
         menu.addItem(NSMenuItem(title: "Refresh", action: #selector(refreshMenu), keyEquivalent: "r"))
         menu.addItem(NSMenuItem(title: "Configure Gateway…", action: #selector(showSettings), keyEquivalent: ","))
         menu.addItem(.separator())
@@ -42,9 +48,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func render() {
-        let metrics = LocalMetrics.read()
-        touchBar.update("\(gatewayText) · \(metrics.compactDescription)")
+        touchBar.update(touchBarText)
         if let status = statusItem?.menu?.item(withTag: 10) { status.title = gatewayText }
+        if let menu = statusItem?.menu {
+            for item in menu.items where item.tag >= 20 { menu.removeItem(item) }
+            let lines = remoteDetails.isEmpty ? ["Host metrics or /status details unavailable"] : remoteDetails
+            for (index, line) in lines.enumerated() {
+                let item = NSMenuItem(title: line, action: nil, keyEquivalent: "")
+                item.tag = 20 + index
+                item.isEnabled = false
+                menu.insertItem(item, at: 3 + index)
+            }
+        }
     }
 
     @objc private func refreshMenu() { refreshGateway() }
@@ -55,19 +70,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               let url = URL(string: rawURL),
               let token = KeychainStore.loadToken(for: url), !token.isEmpty else {
             gatewayText = "Gateway not configured"
+            remoteDetails = []
+            touchBarText = gatewayText
             render()
             return
         }
         refreshing = true
         gatewayText = "Gateway connecting…"
+        touchBarText = gatewayText
+        remoteDetails = []
         render()
         Task {
             defer { refreshing = false }
             do {
                 let snapshot = try await gateway.fetchSnapshot(url: url, token: token)
                 gatewayText = snapshot.shortStatus
+                remoteDetails = snapshot.detailLines
+                touchBarText = snapshot.touchBarText
             } catch {
                 gatewayText = "Gateway offline · \(error.localizedDescription)"
+                remoteDetails = []
+                touchBarText = gatewayText
             }
             render()
         }

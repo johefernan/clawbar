@@ -3,6 +3,8 @@ import Foundation
 struct GatewaySnapshot {
     let sessionCount: Int?
     let model: String?
+    let detailLines: [String]
+    let touchBarText: String
     let updatedAt: Date
 
     var shortStatus: String {
@@ -107,9 +109,15 @@ final class GatewayClient {
 
         _ = try await call("health", params: [:], over: socket)
         let status = try? await call("status", params: [:], over: socket)
+        let systemInfo = try? await call("system.info", params: [:], over: socket)
         let sessions = try? await call("sessions.list", params: ["limit": 100], over: socket)
         let rows = Self.sessionRows(sessions)
-        return GatewaySnapshot(sessionCount: sessions == nil ? nil : rows.count, model: Self.modelName(status), updatedAt: Date())
+        let summary = Self.statusObject(status)
+        let count = Self.statusSessionCount(summary) ?? (sessions == nil ? nil : rows.count)
+        let model = Self.modelName(summary)
+        let details = Self.detailLines(status: summary, systemInfo: systemInfo as? [String: Any], sessionCount: count)
+        let touchBar = Self.touchBarText(systemInfo: systemInfo as? [String: Any], sessionCount: count)
+        return GatewaySnapshot(sessionCount: count, model: model, detailLines: details, touchBarText: touchBar, updatedAt: Date())
     }
 
     private func call(_ method: String, params: [String: Any], over socket: URLSessionWebSocketTask) async throws -> Any {
@@ -166,12 +174,123 @@ final class GatewayClient {
         return []
     }
 
-    private static func modelName(_ payload: Any?) -> String? {
+    private static func statusObject(_ payload: Any?) -> [String: Any]? {
         guard let object = payload as? [String: Any] else { return nil }
-        for key in ["model", "defaultModel", "primaryModel"] {
-            if let value = object[key] as? String { return value }
+        return object["summary"] as? [String: Any] ?? object
+    }
+
+    private static func statusSessionCount(_ status: [String: Any]?) -> Int? {
+        guard let sessions = status?["sessions"] as? [String: Any] else { return nil }
+        return (sessions["count"] as? NSNumber)?.intValue
+    }
+
+    private static func modelName(_ status: [String: Any]?) -> String? {
+        let sessions = status?["sessions"] as? [String: Any]
+        if let model = (sessions?["defaults"] as? [String: Any])?["model"] as? String { return model }
+        if let sessions,
+           let recent = sessions["recent"] as? [[String: Any]], let first = recent.first {
+            for key in ["selectedModel", "model", "configuredModel"] {
+                if let value = first[key] as? String, !value.isEmpty { return value }
+            }
         }
-        if let agent = object["agent"] as? [String: Any], let value = agent["model"] as? String { return value }
+        for key in ["model", "defaultModel", "primaryModel"] {
+            if let value = status?[key] as? String { return value }
+        }
         return nil
+    }
+
+    private static func detailLines(status: [String: Any]?, systemInfo: [String: Any]?, sessionCount: Int?) -> [String] {
+        var lines: [String] = []
+        if let os = systemInfo?["osLabel"] as? String {
+            let machine = systemInfo?["machineName"] as? String
+            lines.append("Gateway host: \([machine, os].compactMap { $0 }.joined(separator: " · "))")
+        }
+        if let count = integer(systemInfo?["cpuCount"]), count > 0 {
+            let cpu = systemInfo?["cpuModel"] as? String
+            lines.append("Host CPU: \(count) cores\(cpu.map { " · " + $0 } ?? "")")
+        }
+        if let load = systemInfo?["loadAverage"] as? [NSNumber], load.count >= 3 {
+            lines.append(String(format: "Host load (1/5/15m): %.2f / %.2f / %.2f", load[0].doubleValue, load[1].doubleValue, load[2].doubleValue))
+        }
+        if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]) {
+            lines.append("Host RAM: \(bytes(total - min(total, free), style: .memory)) used / \(bytes(total, style: .memory))")
+        }
+        if let total = integer(systemInfo?["diskTotalBytes"]), let free = integer(systemInfo?["diskAvailableBytes"]) {
+            lines.append("Gateway disk: \(bytes(free, style: .file)) free / \(bytes(total, style: .file))")
+        }
+        var processParts: [String] = []
+        if let uptime = integer(systemInfo?["uptimeMs"]) { processParts.append("up \(duration(uptime))") }
+        if let version = systemInfo?["nodeVersion"] as? String { processParts.append("Node \(version)") }
+        if let memory = systemInfo?["processMemory"] as? [String: Any], let rss = integer(memory["rssBytes"]) {
+            processParts.append("RSS \(bytes(rss, style: .memory))")
+            if let heap = integer(memory["heapUsedBytes"]) { processParts.append("heap \(bytes(heap, style: .memory))") }
+        }
+        if !processParts.isEmpty { lines.append("Gateway process: " + processParts.joined(separator: " · ")) }
+        if let event = systemInfo?["eventLoop"] as? [String: Any] {
+            let p99 = number(event["delayP99Ms"]).map { String(format: "p99 %.0fms", $0) }
+            let utilization = number(event["utilization"]).map { String(format: "loop %.0f%%", $0 * 100) }
+            let health = event["degraded"] as? Bool == true ? "degraded" : "healthy"
+            let parts = [health, p99, utilization].compactMap { $0 }
+            if !parts.isEmpty { lines.append("Gateway event loop: " + parts.joined(separator: " · ")) }
+            if let cpu = event["cpuBreakdown"] as? [String: Any], let host = number(cpu["hostUtilization"]) {
+                lines.append(String(format: "Host CPU utilization: %.0f%%", host * 100))
+            }
+        }
+        if let version = status?["runtimeVersion"] as? String { lines.append("OpenClaw: \(version)") }
+        if let model = modelName(status), !model.isEmpty { lines.append("Default/recent model: \(model)") }
+        if let sessions = status?["sessions"] as? [String: Any] {
+            let defaults = sessions["defaults"] as? [String: Any]
+            let recent = (sessions["recent"] as? [[String: Any]])?.first
+            if let context = integer(recent?["contextTokens"]) ?? integer(defaults?["contextTokens"]) {
+                let used = integer(recent?["totalTokens"])
+                let percent = integer(recent?["percentUsed"]).map(Int.init)
+                if let used {
+                    lines.append("Recent session context: \(used.formatted()) / \(context.formatted()) tokens (\(percent ?? Int(Double(used) * 100 / Double(max(context, 1))))%)")
+                } else {
+                    lines.append("Default context window: \(context.formatted()) tokens")
+                }
+            }
+        }
+        if let heartbeat = status?["heartbeat"] as? [String: Any],
+           let agents = heartbeat["agents"] as? [[String: Any]] {
+            let enabled = agents.filter { $0["enabled"] as? Bool == true }.count
+            lines.append("Heartbeat: \(enabled) enabled agent\(enabled == 1 ? "" : "s")")
+        }
+        if let sessionCount { lines.append("Listed sessions: \(sessionCount)") }
+        return lines
+    }
+
+    private static func touchBarText(systemInfo: [String: Any]?, sessionCount: Int?) -> String {
+        var parts = ["Gateway"]
+        if let os = systemInfo?["osLabel"] as? String { parts.append(os) }
+        if let cores = integer(systemInfo?["cpuCount"]) { parts.append("\(cores)c") }
+        if let load = (systemInfo?["loadAverage"] as? [NSNumber])?.first { parts.append(String(format: "load %.1f", load.doubleValue)) }
+        if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]) {
+            parts.append("RAM \(bytes(total - min(total, free), style: .memory))/\(bytes(total, style: .memory))")
+        }
+        if let sessionCount { parts.append("\(sessionCount) sessions") }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func integer(_ value: Any?) -> UInt64? {
+        guard let number = value as? NSNumber, number.doubleValue.isFinite, number.doubleValue >= 0 else { return nil }
+        return number.uint64Value
+    }
+
+    private static func number(_ value: Any?) -> Double? {
+        guard let number = value as? NSNumber, number.doubleValue.isFinite else { return nil }
+        return number.doubleValue
+    }
+
+    private static func bytes(_ value: UInt64, style: ByteCountFormatter.CountStyle) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(min(value, UInt64(Int64.max))), countStyle: style)
+    }
+
+    private static func duration(_ milliseconds: UInt64) -> String {
+        let seconds = milliseconds / 1000
+        let days = seconds / 86_400
+        let hours = (seconds % 86_400) / 3_600
+        let minutes = (seconds % 3_600) / 60
+        return days > 0 ? "\(days)d \(hours)h" : "\(hours)h \(minutes)m"
     }
 }

@@ -6,8 +6,8 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 
 - Gateway connection/health and stale-data indication.
 - Active session and queue summary, plus the current model where available.
-- Local Mac processor count, installed RAM, available disk, and uptime; CPU utilization is a follow-up item.
-- Optional Gateway-host metrics if a read-only Linux host-stats source is configured.
+- Gateway-host machine identity, OS, CPU, load, RAM, disk, process/runtime uptime, and event-loop health via the read-only `system.info` RPC.
+- Additional OpenClaw runtime and session context from the Gateway `status` RPC.
 - A Touch Bar status layer and a small menu-bar settings/status menu.
 - Intel-compatible build and validation on the 2019 MacBook Pro 16-inch (`MacBookPro16,1`).
 
@@ -16,11 +16,11 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 - Read-only: ClawBar will not start, stop, steer, or modify OpenClaw sessions.
 - Connect through OpenClaw's documented Gateway protocol using a persistent Ed25519 device identity; request only operator.read. Device private key, shared Gateway token, and issued device token are stored in macOS Keychain.
 - Never commit Gateway tokens, private keys, or machine-specific configuration.
-- The app runs on macOS and reads its own local host inventory. OpenClaw Gateway status comes remotely from Linux; separate Linux-host metrics require a supported stats source.
+- Host metrics are fetched from the OpenClaw Gateway host over its authenticated WebSocket; ClawBar does not present MacBook resource metrics as Gateway metrics. Fields not supplied by the Gateway are omitted.
 
 ## Status
 
-A first source prototype is now present, but it has not yet been compiled or tested on macOS. It includes a menu-bar configuration UI, a read-only Gateway WebSocket client requesting operator.read, Keychain token storage, and local Mac processor/RAM/disk/uptime inventory. Gateway connection and Touch Bar behavior still need validation on the target Mac.
+A source prototype is present, but it has not yet been compiled or tested on macOS. It includes a menu-bar configuration UI, a read-only Gateway WebSocket client requesting `operator.read`, Keychain token storage, Gateway-host metrics from `system.info`, and `/status`-style runtime/session details from `status`. Gateway response-field compatibility, Touch Bar behavior, and menu-bar persistence still need validation on the target Mac.
 
 ## Build and test
 

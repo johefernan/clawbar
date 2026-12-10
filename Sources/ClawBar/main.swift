@@ -116,7 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let percentAfter = line.index(after: percentEnd)
                     title.addAttribute(.foregroundColor, value: accent, range: NSRange(percentStart..<percentAfter, in: line))
                 }
-                if let meter, let start = line.firstIndex(where: { $0 == "▰" || $0 == "▱" }) {
+                if meter != nil, let start = line.firstIndex(where: { $0 == "▰" || $0 == "▱" }) {
                     let end = line[start...].firstIndex(where: { $0 != "▰" && $0 != "▱" }) ?? line.endIndex
                     title.addAttribute(.foregroundColor, value: accent, range: NSRange(start..<end, in: line))
                 }

@@ -18,7 +18,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private weak var pageLabel: NSTextField?
     private weak var meterRow: NSStackView?
     private weak var meterTitle: NSTextField?
-    private weak var meterProgress: NSProgressIndicator?
+    private weak var meterProgress: MeterBarView?
     private var meters: [GatewayMeter] = []
     var onStatus: (() -> Void)?
     var onHost: (() -> Void)?
@@ -74,8 +74,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         meterTitle?.stringValue = value.map { "\(meter.title) \($0)%" } ?? meter.detail
         meterProgress?.isHidden = value == nil
         if let value {
-            meterProgress?.doubleValue = Double(value)
-            meterProgress?.contentTintColor = Self.meterColor(title: meter.title, percent: Double(value))
+            meterProgress?.percent = Double(value)
+            meterProgress?.tint = Self.meterColor(title: meter.title, percent: Double(value))
         }
         pageLabel?.isHidden = true
         meterRow?.isHidden = false
@@ -127,11 +127,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             title.textColor = .labelColor
             title.lineBreakMode = .byTruncatingTail
             title.cell?.usesSingleLineMode = true
-            let progress = NSProgressIndicator()
-            progress.style = .bar
-            progress.minValue = 0
-            progress.maxValue = 100
-            progress.isIndeterminate = false
+            let progress = MeterBarView()
             let row = NSStackView(views: [title, progress])
             row.orientation = .horizontal
             row.alignment = .centerY
@@ -178,6 +174,23 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         let item = NSCustomTouchBarItem(identifier: identifier)
         item.view = NSButton(title: title, target: self, action: action)
         return item
+    }
+}
+
+@MainActor
+private final class MeterBarView: NSView {
+    var percent: Double = 0 { didSet { needsDisplay = true } }
+    var tint: NSColor = .systemGreen { didSet { needsDisplay = true } }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let track = bounds.insetBy(dx: 0.5, dy: 1)
+        NSColor.tertiaryLabelColor.withAlphaComponent(0.35).setFill()
+        NSBezierPath(roundedRect: track, xRadius: track.height / 2, yRadius: track.height / 2).fill()
+        let fillWidth = track.width * CGFloat(min(100, max(0, percent))) / 100
+        guard fillWidth > 0 else { return }
+        let fill = NSRect(x: track.minX, y: track.minY, width: fillWidth, height: track.height)
+        tint.setFill()
+        NSBezierPath(roundedRect: fill, xRadius: fill.height / 2, yRadius: fill.height / 2).fill()
     }
 }
 

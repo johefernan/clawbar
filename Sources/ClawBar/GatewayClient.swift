@@ -1,8 +1,16 @@
 import Foundation
 
+struct GatewayMeter {
+    let title: String
+    let detail: String
+    let percent: Double?
+}
+
 struct GatewaySnapshot {
     let sessionCount: Int?
     let model: String?
+    let hostOnlyPages: [String]
+    let hostMeters: [GatewayMeter]
     let detailLines: [String]
     let touchBarPages: [String]
     let updatedAt: Date
@@ -59,11 +67,13 @@ final class GatewayClient {
         let rows = Self.sessionRows(sessions)
         let summary = Self.statusObject(status)
         let count = Self.statusSessionCount(summary) ?? (sessions == nil ? nil : rows.count)
-        let model = Self.modelName(summary)
+        let model = Self.modelName(summary, sessionRows: rows)
         let info = systemInfo as? [String: Any]
-        let details = Self.detailLines(status: summary, systemInfo: info, sessionCount: count)
-        let pages = Self.compactPages(status: summary, systemInfo: info)
-        return GatewaySnapshot(sessionCount: count, model: model, detailLines: details, touchBarPages: pages, updatedAt: Date())
+        let details = Self.detailLines(status: summary, systemInfo: info, sessionCount: count, sessionRows: rows)
+        let hostPages = Self.hostOnlyPages(systemInfo: info)
+        let hostMeters = Self.hostMeters(systemInfo: info)
+        let pages = Self.compactPages(status: summary, systemInfo: info, sessionRows: rows)
+        return GatewaySnapshot(sessionCount: count, model: model, hostOnlyPages: hostPages, hostMeters: hostMeters, detailLines: details, touchBarPages: pages, updatedAt: Date())
     }
 
     private func connectedSocket(url: URL, token: String) async throws -> (URLSession, URLSessionWebSocketTask) {
@@ -219,7 +229,10 @@ final class GatewayClient {
 
     private static func statusObject(_ payload: Any?) -> [String: Any]? {
         guard let object = payload as? [String: Any] else { return nil }
-        return object["summary"] as? [String: Any] ?? object
+        guard let summary = object["summary"] as? [String: Any] else { return object }
+        var merged = object
+        for (key, value) in summary { merged[key] = value }
+        return merged
     }
 
     private static func statusSessionCount(_ status: [String: Any]?) -> Int? {
@@ -227,20 +240,24 @@ final class GatewayClient {
         return (sessions["count"] as? NSNumber)?.intValue
     }
 
-    private static func modelName(_ status: [String: Any]?) -> String? {
-        let sessions = status?["sessions"] as? [String: Any]
-        if let sessions,
-           let recent = sessions["recent"] as? [[String: Any]], let first = recent.first {
-            let provider = (first["provider"] as? String) ?? (first["modelProvider"] as? String)
-            for key in ["selectedModel", "model", "modelId", "configuredModel"] {
-                if let value = first[key] as? String, !value.isEmpty {
-                    if value.contains("/") { return value }
-                    if let provider { return "\(provider)/\(value)" }
-                    return value
-                }
+    private static func currentSessionRow(_ status: [String: Any]?, sessionRows: [[String: Any]]) -> [String: Any]? {
+        if let recent = (status?["sessions"] as? [String: Any])?["recent"] as? [[String: Any]],
+           let current = recent.first { return current }
+        return sessionRows.first
+    }
+
+    private static func modelName(_ status: [String: Any]?, sessionRows: [[String: Any]]) -> String? {
+        let current = currentSessionRow(status, sessionRows: sessionRows)
+        let provider = (current?["provider"] as? String) ?? (current?["modelProvider"] as? String) ?? (current?["providerOverride"] as? String)
+        for key in ["selectedModel", "modelOverride", "model", "modelId", "configuredModel"] {
+            if let value = current?[key] as? String, !value.isEmpty {
+                if value.contains("/") { return value }
+                if let provider { return "\(provider)/\(value)" }
+                return value
             }
-            if let value = first["modelDisplayName"] as? String, !value.isEmpty { return value }
         }
+        if let value = current?["modelDisplayName"] as? String, !value.isEmpty { return value }
+        let sessions = status?["sessions"] as? [String: Any]
         if let model = (sessions?["defaults"] as? [String: Any])?["model"] as? String { return model }
         for key in ["model", "defaultModel", "primaryModel"] {
             if let value = status?[key] as? String { return value }
@@ -256,7 +273,7 @@ final class GatewayClient {
         return nil
     }
 
-    private static func detailLines(status: [String: Any]?, systemInfo: [String: Any]?, sessionCount: Int?) -> [String] {
+    private static func detailLines(status: [String: Any]?, systemInfo: [String: Any]?, sessionCount: Int?, sessionRows: [[String: Any]]) -> [String] {
         var lines: [String] = []
         if let os = systemInfo?["osLabel"] as? String {
             let machine = systemInfo?["machineName"] as? String
@@ -294,20 +311,7 @@ final class GatewayClient {
             }
         }
         if let version = openClawVersion(status) { lines.append("OpenClaw: \(version)") }
-        if let model = modelName(status), !model.isEmpty { lines.append("Default/recent model: \(model)") }
-        if let sessions = status?["sessions"] as? [String: Any] {
-            let defaults = sessions["defaults"] as? [String: Any]
-            let recent = (sessions["recent"] as? [[String: Any]])?.first
-            if let context = integer(recent?["contextTokens"]) ?? integer(defaults?["contextTokens"]) {
-                let used = integer(recent?["totalTokens"])
-                let percent = integer(recent?["percentUsed"]).map(Int.init)
-                if let used {
-                    lines.append("Recent session context: \(used.formatted()) / \(context.formatted()) tokens (\(percent ?? Int(Double(used) * 100 / Double(max(context, 1))))%)")
-                } else {
-                    lines.append("Default context window: \(context.formatted()) tokens")
-                }
-            }
-        }
+        appendSessionDetails(status: status, sessionRows: sessionRows, to: &lines)
         if let heartbeat = status?["heartbeat"] as? [String: Any],
            let agents = heartbeat["agents"] as? [[String: Any]] {
             let enabled = agents.filter { $0["enabled"] as? Bool == true }.count
@@ -317,10 +321,10 @@ final class GatewayClient {
         return lines
     }
 
-    private static func compactPages(status: [String: Any]?, systemInfo: [String: Any]?) -> [String] {
+    private static func compactPages(status: [String: Any]?, systemInfo: [String: Any]?, sessionRows: [[String: Any]]) -> [String] {
         var pages: [String] = []
         if let version = openClawVersion(status) { pages.append("OpenClaw \(version)") }
-        if let model = modelName(status) { pages.append("Model \(model)") } else { pages.append("Model unavailable") }
+        if let model = modelName(status, sessionRows: sessionRows) { pages.append("Model \(model)") } else { pages.append("Model unavailable") }
         if let host = systemInfo?["machineName"] as? String, let os = systemInfo?["osLabel"] as? String { pages.append("Host \(host) · \(os)") }
         if let cores = integer(systemInfo?["cpuCount"]) {
             let cpu = systemInfo?["cpuModel"] as? String
@@ -334,6 +338,122 @@ final class GatewayClient {
             pages.append("Disk \(bytes(free, style: .file)) free / \(bytes(total, style: .file))")
         }
         return pages.isEmpty ? ["Gateway status unavailable"] : pages
+    }
+
+    private static func hostMeters(systemInfo: [String: Any]?) -> [GatewayMeter] {
+        let eventLoop = systemInfo?["eventLoop"] as? [String: Any]
+        let cpuBreakdown = eventLoop?["cpuBreakdown"] as? [String: Any]
+        let cpuValue = firstMetric(["hostUtilization", "cpuUsage", "cpuUsagePercent", "hostCPUPercent"], in: [cpuBreakdown, eventLoop, systemInfo])
+        let cpuPercent = cpuValue.map { min(100, max(0, $0 <= 1 ? $0 * 100 : $0)) }
+        let cpuCount = integer(systemInfo?["cpuCount"])
+        let load = (systemInfo?["loadAverage"] as? [NSNumber])?.first?.doubleValue
+        var cpuDetail = cpuPercent.map { String(format: "CPU: %.0f%% used", $0) } ?? load.map { String(format: "CPU: load %.2f", $0) } ?? "CPU: usage unavailable"
+        if let cpuCount { cpuDetail += " · \(cpuCount) cores" }
+        let ram = hostUsage(total: integer(systemInfo?["memoryTotalBytes"]), free: integer(systemInfo?["memoryFreeBytes"]), style: .memory, label: "RAM")
+        let disk = hostUsage(total: integer(systemInfo?["diskTotalBytes"]), free: integer(systemInfo?["diskAvailableBytes"]), style: .file, label: "Disk")
+        return [
+            GatewayMeter(title: "CPU", detail: cpuDetail, percent: cpuPercent),
+            GatewayMeter(title: "RAM", detail: ram.detail, percent: ram.percent),
+            GatewayMeter(title: "Disk", detail: disk.detail, percent: disk.percent)
+        ]
+    }
+
+    private static func hostOnlyPages(systemInfo: [String: Any]?) -> [String] {
+        hostMeters(systemInfo: systemInfo).map(\.detail)
+    }
+
+    private static func hostUsage(total: UInt64?, free: UInt64?, style: ByteCountFormatter.CountStyle, label: String) -> (detail: String, percent: Double?) {
+        guard let total, total > 0, let free else { return ("\(label): usage unavailable", nil) }
+        let used = total - min(total, free)
+        let percent = Double(used) * 100 / Double(total)
+        return ("\(label): \(bytes(used, style: style)) / \(bytes(total, style: style)) (\(Int(percent))%)", percent)
+    }
+
+    private static func appendSessionDetails(status: [String: Any]?, sessionRows: [[String: Any]], to lines: inout [String]) {
+        let recent = (status?["sessions"] as? [String: Any]).flatMap { ($0["recent"] as? [[String: Any]])?.first }
+        let row = recent ?? sessionRows.first
+        if let model = modelName(status, sessionRows: sessionRows), !model.isEmpty {
+            let isPinned = (row?["pinned"] as? Bool == true) || row?["pinnedAt"] != nil
+            let sessionLabel = (row?["displayName"] as? String) ?? (row?["label"] as? String)
+            let suffix = isPinned ? " · pinned session" : (sessionLabel.map { " · \($0)" } ?? "")
+            lines.append("Model: \(model)\(suffix)")
+        }
+
+        let defaults = (status?["sessions"] as? [String: Any])?["defaults"] as? [String: Any]
+        let config = status?["config"] as? [String: Any]
+        let models = status?["models"] as? [String: Any]
+        let agents = status?["agents"] as? [String: Any]
+        let agentDefaults = agents?["defaults"] as? [String: Any]
+        let configuredModel = [
+            config?["primaryModel"] as? String,
+            (config?["model"] as? [String: Any])?["primary"] as? String,
+            models?["primary"] as? String,
+            (agentDefaults?["model"] as? [String: Any])?["primary"] as? String,
+            agentDefaults?["model"] as? String,
+            status?["primaryModel"] as? String,
+            status?["defaultModel"] as? String,
+            defaults?["model"] as? String
+        ].compactMap { $0 }.first
+        if let configuredModel { lines.append("Config primary: \(configuredModel)") }
+
+        let usage = row?["usage"] as? [String: Any]
+        let nestedUsage = recent?["usage"] as? [String: Any]
+        let lastUsage = (row?["lastUsage"] as? [String: Any]) ?? (recent?["lastUsage"] as? [String: Any])
+        let responseUsage = (row?["lastResponseUsage"] as? [String: Any]) ?? (recent?["lastResponseUsage"] as? [String: Any])
+        let usageCandidates = [responseUsage, lastUsage, nestedUsage, usage, recent, row, status]
+        if let input = firstMetric(["inputTokens", "lastInputTokens", "promptTokens", "input", "tokensIn"], in: usageCandidates),
+           let output = firstMetric(["outputTokens", "lastOutputTokens", "completionTokens", "output", "tokensOut"], in: usageCandidates) {
+            lines.append("Tokens: \(plainCount(input)) in / \(plainCount(output)) out")
+        }
+        let cacheRead = firstMetric(["cacheRead", "cacheReadTokens", "cacheReadInputTokens", "cachedTokens"], in: usageCandidates)
+        let cacheWrite = firstMetric(["cacheWrite", "cacheWriteTokens", "cacheCreationInputTokens"], in: usageCandidates)
+        let input = firstMetric(["inputTokens", "lastInputTokens", "promptTokens", "input", "tokensIn"], in: usageCandidates)
+        let output = firstMetric(["outputTokens", "lastOutputTokens", "completionTokens", "output", "tokensOut"], in: usageCandidates)
+        let totalTokens = firstMetric(["totalTokens", "contextUsedTokens"], in: [recent, row, status])
+        let context = firstMetric(["contextTokens", "contextWindow", "contextCapacityTokens"], in: [recent, row, defaults, status])
+        let percent = firstMetric(["percentUsed", "contextPercent", "contextUsagePercent"], in: [recent, row, status])
+        let costObject = usageCandidates.compactMap { $0?["cost"] as? [String: Any] }.first
+        let cost = firstMetric(["estimatedCost", "estimatedCostUsd", "lastCost", "lastReplyCost", "costUsd", "totalCost", "cost"], in: usageCandidates)
+            ?? firstMetric(["total", "totalCost", "estimated", "usd"], in: [costObject])
+        if let cost { lines.append(String(format: "Cost: $%.4f estimated", cost)) }
+        if let cacheRead {
+            let hitRate = firstMetric(["cacheHitPercent", "cacheHitRate"], in: usageCandidates).map { $0 <= 1 ? $0 * 100 : $0 }
+                ?? (input.map { cacheRead * 100 / max(cacheRead + $0, 1) })
+            let newTokens = cacheWrite.flatMap { $0 > 0 ? $0 : nil } ?? input ?? cacheWrite ?? output
+            let hitText = hitRate.map { String(format: "%.0f%% hit", $0) } ?? "hit rate unavailable"
+            let newText = newTokens.map { ", \(compactCount($0)) new" } ?? ""
+            lines.append("Cache: \(hitText) · \(compactCount(cacheRead)) cached\(newText)")
+        }
+        if let context {
+            let used = totalTokens
+            if let used {
+                let percentUsed = percent.map { $0 <= 1 ? $0 * 100 : $0 } ?? (context > 0 ? used * 100 / context : 0)
+                lines.append("Context: \(compactCount(used))/\(compactCount(context)) (\(Int(percentUsed))%)")
+            } else {
+                lines.append("Context window: \(compactCount(context)) tokens")
+            }
+        }
+        if let compactions = firstMetric(["compactionCount", "compactions"], in: [recent, row, status]) {
+            lines.append("Compactions: \(plainCount(compactions))")
+        }
+    }
+
+    private static func firstMetric(_ keys: [String], in objects: [[String: Any]?]) -> Double? {
+        for object in objects.compactMap({ $0 }) {
+            for key in keys {
+                if let number = object[key] as? NSNumber, number.doubleValue.isFinite, number.doubleValue >= 0 { return number.doubleValue }
+                if let text = object[key] as? String, let value = Double(text), value.isFinite, value >= 0 { return value }
+            }
+        }
+        return nil
+    }
+
+    private static func plainCount(_ value: Double) -> String { Int(value.rounded()).formatted() }
+
+    private static func compactCount(_ value: Double) -> String {
+        if value >= 1_000_000 { return String(format: "%.0fm", value / 1_000_000) }
+        if value >= 1_000 { return String(format: "%.0fk", value / 1_000) }
+        return plainCount(value)
     }
 
     private static func integer(_ value: Any?) -> UInt64? {

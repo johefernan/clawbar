@@ -9,13 +9,19 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private static let previousID = NSTouchBarItem.Identifier("com.johefernan.clawbar.previous")
     private static let nextID = NSTouchBarItem.Identifier("com.johefernan.clawbar.next")
     private static let statusID = NSTouchBarItem.Identifier("com.johefernan.clawbar.status")
+    private static let hostID = NSTouchBarItem.Identifier("com.johefernan.clawbar.host")
 
     private var pages = ["ClawBar · starting"]
     private var pageIndex = 0
     private var bar: NSTouchBar?
     private var trayItem: NSCustomTouchBarItem?
     private weak var pageLabel: NSTextField?
+    private weak var meterRow: NSStackView?
+    private weak var meterTitle: NSTextField?
+    private weak var meterProgress: NSProgressIndicator?
+    private var meters: [GatewayMeter] = []
     var onStatus: (() -> Void)?
+    var onHost: (() -> Void)?
 
     func install() -> Bool {
         guard PrivateTouchBar.available else { return false }
@@ -25,17 +31,18 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         PrivateTouchBar.addTrayItem(item)
         let next = NSTouchBar()
         next.delegate = self
-        next.defaultItemIdentifiers = [Self.textID, Self.previousID, Self.nextID, Self.statusID]
+        next.defaultItemIdentifiers = [Self.textID, Self.previousID, Self.nextID, Self.hostID, Self.statusID]
         bar = next
         PrivateTouchBar.setControlStripPresence(Self.trayID, true)
         PrivateTouchBar.present(next, placement: 1, trayID: Self.trayID)
         return true
     }
 
-    func update(_ newPages: [String]) {
+    func update(_ newPages: [String], meters newMeters: [GatewayMeter] = []) {
         pages = newPages.isEmpty ? ["Gateway status unavailable"] : newPages
+        meters = newMeters
         pageIndex = min(pageIndex, pages.count - 1)
-        pageLabel?.stringValue = currentPage
+        renderCurrentPage()
     }
 
     func uninstall() {
@@ -45,6 +52,9 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         bar = nil
         trayItem = nil
         pageLabel = nil
+        meterRow = nil
+        meterTitle = nil
+        meterProgress = nil
     }
 
     private var currentPage: String {
@@ -52,41 +62,111 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         return "\(pageIndex + 1)/\(pages.count)  \(pages[pageIndex])"
     }
 
+    private func renderCurrentPage() {
+        pageLabel?.stringValue = currentPage
+        guard meters.indices.contains(pageIndex) else {
+            pageLabel?.isHidden = false
+            meterRow?.isHidden = true
+            return
+        }
+        let meter = meters[pageIndex]
+        let value = meter.percent.map { Int($0.rounded()) }
+        meterTitle?.stringValue = value.map { "\(meter.title) \($0)%" } ?? meter.detail
+        meterProgress?.isHidden = value == nil
+        if let value {
+            meterProgress?.doubleValue = Double(value)
+            meterProgress?.contentTintColor = Self.meterColor(title: meter.title, percent: Double(value))
+        }
+        pageLabel?.isHidden = true
+        meterRow?.isHidden = false
+    }
+
+    private static func meterColor(title: String, percent: Double) -> NSColor {
+        if title == "Cache" { return percent >= 80 ? .systemGreen : .systemOrange }
+        if percent >= 85 { return .systemRed }
+        if percent >= 70 { return .systemOrange }
+        return .systemGreen
+    }
+
     @objc private func previousPage() {
         guard pageIndex > 0 else { return }
         pageIndex -= 1
-        pageLabel?.stringValue = currentPage
+        renderCurrentPage()
     }
 
     @objc private func nextPage() {
         guard pageIndex + 1 < pages.count else { return }
         pageIndex += 1
-        pageLabel?.stringValue = currentPage
+        renderCurrentPage()
     }
 
     @objc private func showStatus() {
         pageIndex = 0
-        pageLabel?.stringValue = currentPage
+        renderCurrentPage()
         onStatus?()
+    }
+
+    @objc private func showHost() {
+        pageIndex = 0
+        renderCurrentPage()
+        onHost?()
     }
 
     func touchBar(_ touchBar: NSTouchBar, makeItemForIdentifier identifier: NSTouchBarItem.Identifier) -> NSTouchBarItem? {
         switch identifier {
         case Self.textID:
             let item = NSCustomTouchBarItem(identifier: identifier)
+            let container = NSView()
             let label = NSTextField(labelWithString: currentPage)
             label.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
             label.textColor = .labelColor
             label.lineBreakMode = .byTruncatingTail
             label.cell?.usesSingleLineMode = true
-            label.widthAnchor.constraint(equalToConstant: 330).isActive = true
+            let title = NSTextField(labelWithString: "")
+            title.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+            title.textColor = .labelColor
+            title.lineBreakMode = .byTruncatingTail
+            title.cell?.usesSingleLineMode = true
+            let progress = NSProgressIndicator()
+            progress.style = .bar
+            progress.minValue = 0
+            progress.maxValue = 100
+            progress.isIndeterminate = false
+            let row = NSStackView(views: [title, progress])
+            row.orientation = .horizontal
+            row.alignment = .centerY
+            row.spacing = 8
+            row.isHidden = true
+            container.addSubview(label)
+            container.addSubview(row)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            row.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                container.widthAnchor.constraint(equalToConstant: 330),
+                container.heightAnchor.constraint(equalToConstant: 24),
+                label.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                label.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                row.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+                row.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+                row.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                title.widthAnchor.constraint(equalToConstant: 90),
+                progress.widthAnchor.constraint(equalToConstant: 220),
+                progress.heightAnchor.constraint(equalToConstant: 6)
+            ])
             pageLabel = label
-            item.view = label
+            meterRow = row
+            meterTitle = title
+            meterProgress = progress
+            item.view = container
+            renderCurrentPage()
             return item
         case Self.previousID:
             return button(identifier: identifier, title: "▲", action: #selector(previousPage))
         case Self.nextID:
             return button(identifier: identifier, title: "▼", action: #selector(nextPage))
+        case Self.hostID:
+            return button(identifier: identifier, title: "Host", action: #selector(showHost))
         case Self.statusID:
             return button(identifier: identifier, title: "Status", action: #selector(showStatus))
         default:

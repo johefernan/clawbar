@@ -8,7 +8,8 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 - Active session and queue summary, plus the current model where available.
 - Gateway-host machine identity, OS, CPU, load, RAM, disk, process/runtime uptime, and event-loop health via the read-only `system.info` RPC.
 - Additional OpenClaw runtime and session context from the Gateway `status` RPC.
-- A paged Touch Bar summary with a **Status** button for the fuller status details, plus the menu-bar settings/status menu.
+- A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars; matching host-only and refresh choices are available in the menu-bar menu.
+- A custom monochrome claw mark for the menu-bar button, rendered as a template image so macOS adapts it to light and dark appearances.
 - Intel-compatible build and validation on the 2019 MacBook Pro 16-inch (`MacBookPro16,1`).
 
 ## Security and scope
@@ -20,7 +21,7 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 
 ## Status
 
-A source prototype is present, but it has not yet been compiled or tested on macOS. It includes a menu-bar configuration UI, a read-only Gateway WebSocket client requesting `operator.read`, Keychain token storage, paged Gateway-host metrics from `system.info`, and `/status`-style runtime/session details. The Touch Bar Status action refreshes the read-only Gateway status; up/down buttons browse the lines. Menu-bar persistence and Touch Bar behavior still need validation on the target Mac.
+A source prototype is present, but it has not yet been compiled or tested on macOS. It includes a menu-bar configuration UI with an adaptive template claw icon, a read-only Gateway WebSocket client requesting `operator.read`, Keychain token storage, paged Gateway-host metrics from `system.info`, and `/status`-style runtime/session details (model, token/cache usage, cost, context, and compactions when returned by the Gateway). The Touch Bar **Status** action refreshes detailed status; **Host** exits that view and shows only CPU, RAM, and disk usage with colored progress bars. Up/down buttons page the current view. Menu-bar persistence, icon appearance, and Touch Bar behavior still need validation on the target Mac.
 
 ## Build and test
 

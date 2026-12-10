@@ -16,6 +16,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var remoteDetails: [String] = []
     private var hostOnlyPages: [String] = []
     private var hostMeters: [GatewayMeter] = []
+    private var statusTouchBarPages: [String] = []
+    private var statusMeters: [GatewayMeter] = []
     private var compactPages = ["Gateway not configured"]
     private var showingStatusDetails = false
     private var showingHostOnly = false
@@ -46,11 +48,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         status.tag = 10
         menu.addItem(status)
         menu.addItem(.separator())
-        let detailsHeader = NSMenuItem(title: "Gateway host and OpenClaw status", action: nil, keyEquivalent: "")
+        let detailsHeader = NSMenuItem(title: "OpenClaw Status", action: nil, keyEquivalent: "")
         detailsHeader.tag = 19
         detailsHeader.isEnabled = false
         menu.addItem(detailsHeader)
-        menu.addItem(NSMenuItem(title: "Host CPU / RAM / Disk", action: #selector(showHostOnlyMenu), keyEquivalent: "h"))
+        menu.addItem(NSMenuItem(title: "Host Metrics", action: #selector(showHostOnlyMenu), keyEquivalent: "h"))
         menu.addItem(NSMenuItem(title: "Refresh Status", action: #selector(refreshMenu), keyEquivalent: "r"))
         menu.addItem(NSMenuItem(title: "Configure Gateway…", action: #selector(showSettings), keyEquivalent: ","))
         menu.addItem(.separator())
@@ -62,7 +64,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func render() {
         if showingStatusDetails {
-            touchBar.update(remoteDetails.isEmpty ? [gatewayText] : remoteDetails)
+            let pages = statusTouchBarPages.isEmpty ? (remoteDetails.isEmpty ? [gatewayText] : remoteDetails) : statusTouchBarPages
+            touchBar.update(pages, meters: statusMeters)
         } else if showingHostOnly {
             touchBar.update(hostOnlyPages.isEmpty ? ["Host metrics unavailable"] : hostOnlyPages, meters: hostMeters)
         } else {
@@ -70,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if let status = statusItem?.menu?.item(withTag: 10) { status.title = gatewayText }
         if let header = statusItem?.menu?.item(withTag: 19) {
-            header.title = showingStatusDetails ? "OpenClaw Status" : "Gateway host · CPU / RAM / Disk"
+            header.title = showingStatusDetails ? "OpenClaw Status" : "CPU / RAM / Disk"
         }
         if let menu = statusItem?.menu {
             for item in menu.items where item.tag >= 20 { menu.removeItem(item) }
@@ -132,6 +135,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             remoteDetails = []
             hostOnlyPages = []
             hostMeters = []
+            statusTouchBarPages = []
+            statusMeters = []
             compactPages = [gatewayText]
             render()
             return
@@ -149,12 +154,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 remoteDetails = snapshot.detailLines
                 hostOnlyPages = snapshot.hostOnlyPages
                 hostMeters = snapshot.hostMeters
+                statusTouchBarPages = snapshot.statusTouchBarPages
+                statusMeters = snapshot.statusMeters
                 compactPages = snapshot.touchBarPages
             } catch {
                 gatewayText = "Gateway offline · \(error.localizedDescription)"
                 remoteDetails = []
                 hostOnlyPages = []
                 hostMeters = []
+                statusTouchBarPages = []
+                statusMeters = []
                 compactPages = [gatewayText]
             }
             render()
@@ -173,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         url.placeholderString = "wss://your-gateway.example.com"
         let token = NSSecureTextField()
         token.placeholderString = "Shared Gateway token (stored per Gateway in Keychain)"
-        let hint = NSTextField(wrappingLabelWithString: "Use wss:// remotely; ws:// is allowed only on localhost. First connection may require approving this Mac with openclaw devices approve <requestId> on the Gateway host. Credentials stay in macOS Keychain.")
+        let hint = NSTextField(wrappingLabelWithString: "Use wss:// remotely; ws:// is allowed only on localhost. First connection may require approving this Mac with openclaw devices approve <requestId> on the Gateway machine. Credentials stay in macOS Keychain.")
         hint.textColor = .secondaryLabelColor
         let save = NSButton(title: "Save and connect", target: self, action: #selector(saveSettings))
 
@@ -198,41 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private static func makeMenuBarIcon() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18))
-        image.lockFocus()
-        NSColor.black.setStroke()
-        let left = NSBezierPath()
-        left.lineWidth = 1.9
-        left.lineCapStyle = .round
-        left.lineJoinStyle = .round
-        left.move(to: NSPoint(x: 8.0, y: 9.2))
-        left.curve(to: NSPoint(x: 3.1, y: 13.2), controlPoint1: NSPoint(x: 5.5, y: 8.8), controlPoint2: NSPoint(x: 4.0, y: 10.2))
-        left.curve(to: NSPoint(x: 4.1, y: 16.0), controlPoint1: NSPoint(x: 1.8, y: 14.7), controlPoint2: NSPoint(x: 2.8, y: 16.9))
-        left.curve(to: NSPoint(x: 7.5, y: 13.1), controlPoint1: NSPoint(x: 5.4, y: 15.5), controlPoint2: NSPoint(x: 6.4, y: 14.2))
-        left.stroke()
-        let right = NSBezierPath()
-        right.lineWidth = 1.9
-        right.lineCapStyle = .round
-        right.lineJoinStyle = .round
-        right.move(to: NSPoint(x: 10.0, y: 9.2))
-        right.curve(to: NSPoint(x: 14.9, y: 13.2), controlPoint1: NSPoint(x: 12.5, y: 8.8), controlPoint2: NSPoint(x: 14.0, y: 10.2))
-        right.curve(to: NSPoint(x: 13.9, y: 16.0), controlPoint1: NSPoint(x: 16.2, y: 14.7), controlPoint2: NSPoint(x: 15.2, y: 16.9))
-        right.curve(to: NSPoint(x: 10.5, y: 13.1), controlPoint1: NSPoint(x: 12.6, y: 15.5), controlPoint2: NSPoint(x: 11.6, y: 14.2))
-        right.stroke()
-        let stem = NSBezierPath()
-        stem.lineWidth = 1.9
-        stem.lineCapStyle = .round
-        stem.move(to: NSPoint(x: 9.0, y: 9.6))
-        stem.curve(to: NSPoint(x: 9.0, y: 2.7), controlPoint1: NSPoint(x: 7.7, y: 6.8), controlPoint2: NSPoint(x: 7.8, y: 4.1))
-        stem.curve(to: NSPoint(x: 11.0, y: 2.0), controlPoint1: NSPoint(x: 9.7, y: 1.1), controlPoint2: NSPoint(x: 10.7, y: 1.2))
-        stem.stroke()
-        NSColor.black.setFill()
-        NSBezierPath(ovalIn: NSRect(x: 7.0, y: 7.2, width: 4.0, height: 4.0)).fill()
-        image.unlockFocus()
-        image.isTemplate = true
-        return image
-    }
+    private static func makeMenuBarIcon() -> NSImage { ClawBarIcon.image() }
 
     private static func row(_ label: String, _ field: NSView) -> NSStackView {
         let title = NSTextField(labelWithString: label)

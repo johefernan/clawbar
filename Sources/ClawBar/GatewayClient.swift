@@ -13,6 +13,8 @@ struct GatewaySnapshot {
     let hostMeters: [GatewayMeter]
     let detailLines: [String]
     let touchBarPages: [String]
+    let statusTouchBarPages: [String]
+    let statusMeters: [GatewayMeter]
     let updatedAt: Date
 
     var shortStatus: String {
@@ -39,7 +41,7 @@ enum GatewayClientError: LocalizedError {
         case .insecureRemoteWebSocket: return "Remote Gateways require wss://; ws:// is allowed only on localhost."
         case .missingChallenge: return "Gateway did not send a connect challenge."
         case .handshakeRejected(let message): return "Gateway authentication failed: \(message)"
-        case .pairingRequired(let requestID): return "Device pairing required. On the Gateway host, run openclaw devices list, then approve request \(requestID). Retry after approval."
+        case .pairingRequired(let requestID): return "Device pairing required. On the Gateway machine, run openclaw devices list, then approve request \(requestID). Retry after approval."
         case .unexpectedScopes(let scopes): return "Gateway granted unexpected scopes: \(scopes.joined(separator: ", "))"
         case .rpcRejected(let message): return "Gateway request failed: \(message)"
         case .malformedResponse: return "Gateway returned an unreadable response."
@@ -69,11 +71,13 @@ final class GatewayClient {
         let count = Self.statusSessionCount(summary) ?? (sessions == nil ? nil : rows.count)
         let model = Self.modelName(summary, sessionRows: rows)
         let info = systemInfo as? [String: Any]
-        let details = Self.detailLines(status: summary, systemInfo: info, sessionCount: count, sessionRows: rows)
+        let details = Self.detailLines(status: summary, systemInfo: info, sessionRows: rows)
         let hostPages = Self.hostOnlyPages(systemInfo: info)
         let hostMeters = Self.hostMeters(systemInfo: info)
         let pages = Self.compactPages(status: summary, systemInfo: info, sessionRows: rows)
-        return GatewaySnapshot(sessionCount: count, model: model, hostOnlyPages: hostPages, hostMeters: hostMeters, detailLines: details, touchBarPages: pages, updatedAt: Date())
+        let statusMeters = Self.statusMeters(systemInfo: info, status: summary, sessionRows: rows)
+        let statusPages = Self.statusTouchBarPages(details: details, meters: statusMeters)
+        return GatewaySnapshot(sessionCount: count, model: model, hostOnlyPages: hostPages, hostMeters: hostMeters, detailLines: details, touchBarPages: pages, statusTouchBarPages: statusPages, statusMeters: statusMeters, updatedAt: Date())
     }
 
     private func connectedSocket(url: URL, token: String) async throws -> (URLSession, URLSessionWebSocketTask) {
@@ -273,27 +277,19 @@ final class GatewayClient {
         return nil
     }
 
-    private static func detailLines(status: [String: Any]?, systemInfo: [String: Any]?, sessionCount: Int?, sessionRows: [[String: Any]]) -> [String] {
+    private static func detailLines(status: [String: Any]?, systemInfo: [String: Any]?, sessionRows: [[String: Any]]) -> [String] {
         var lines: [String] = []
-        if let os = systemInfo?["osLabel"] as? String {
-            let machine = systemInfo?["machineName"] as? String
-            lines.append("Gateway host: \([machine, os].compactMap { $0 }.joined(separator: " · "))")
-        }
-        if let count = integer(systemInfo?["cpuCount"]), count > 0 {
-            let cpu = systemInfo?["cpuModel"] as? String
-            lines.append("Host CPU: \(count) cores\(cpu.map { " · " + $0 } ?? "")")
-        }
         if let total = integer(systemInfo?["memoryTotalBytes"]), let free = integer(systemInfo?["memoryFreeBytes"]), total > 0 {
             let used = total - min(total, free)
             let percent = Double(used) * 100 / Double(total)
-            lines.append(String(format: "🧠 RAM %.0f%% %@ · %@ / %@", percent, visualBar(percent), bytes(used, style: .memory), bytes(total, style: .memory)))
+            lines.append(String(format: "RAM %.0f%% %@ · %@ / %@", percent, visualBar(percent), bytes(used, style: .memory), bytes(total, style: .memory)))
         }
         if let total = integer(systemInfo?["diskTotalBytes"]), let free = integer(systemInfo?["diskAvailableBytes"]), total > 0 {
             let used = total - min(total, free)
             let percent = Double(used) * 100 / Double(total)
-            lines.append("💽 Host Disk \(bytes(free, style: .file)) free · \(visualBar(percent))")
+            lines.append("Host Disk \(bytes(free, style: .file)) free · \(visualBar(percent))")
         }
-        if let uptime = integer(systemInfo?["uptimeMs"]) { lines.append("⏱ Uptime \(duration(uptime))") }
+        if let uptime = integer(systemInfo?["uptimeMs"]) { lines.append("Uptime: \(duration(uptime))") }
         if let version = openClawVersion(status) { lines.append("OpenClaw: \(version)") }
         appendSessionDetails(status: status, sessionRows: sessionRows, to: &lines)
         if let heartbeat = status?["heartbeat"] as? [String: Any],
@@ -301,7 +297,6 @@ final class GatewayClient {
             let enabled = agents.filter { $0["enabled"] as? Bool == true }.count
             lines.append("Heartbeat: \(enabled) enabled agent\(enabled == 1 ? "" : "s")")
         }
-        if let sessionCount { lines.append("Listed sessions: \(sessionCount)") }
         return lines
     }
 
@@ -344,6 +339,45 @@ final class GatewayClient {
         hostMeters(systemInfo: systemInfo).map(\.detail)
     }
 
+    private static func statusMeters(systemInfo: [String: Any]?, status: [String: Any]?, sessionRows: [[String: Any]]) -> [GatewayMeter] {
+        var meters = hostMeters(systemInfo: systemInfo).filter { $0.title == "RAM" || $0.title == "Host Disk" }
+        let recent = (status?["sessions"] as? [String: Any]).flatMap { ($0["recent"] as? [[String: Any]])?.first }
+        let row = recent ?? sessionRows.first
+        let usage = row?["usage"] as? [String: Any]
+        let nestedUsage = recent?["usage"] as? [String: Any]
+        let lastUsage = (row?["lastUsage"] as? [String: Any]) ?? (recent?["lastUsage"] as? [String: Any])
+        let responseUsage = (row?["lastResponseUsage"] as? [String: Any]) ?? (recent?["lastResponseUsage"] as? [String: Any])
+        let candidates = [responseUsage, lastUsage, nestedUsage, usage, recent, row, status]
+        let input = firstMetric(["inputTokens", "lastInputTokens", "promptTokens", "input", "tokensIn"], in: candidates)
+        let cacheRead = firstMetric(["cacheRead", "cacheReadTokens", "cacheReadInputTokens", "cachedTokens"], in: candidates)
+        let cacheWrite = firstMetric(["cacheWrite", "cacheWriteTokens", "cacheCreationInputTokens"], in: candidates)
+        let used = firstMetric(["totalTokens", "contextUsedTokens"], in: [recent, row, status])
+        let context = firstMetric(["contextTokens", "contextWindow", "contextCapacityTokens"], in: [recent, row, (status?["sessions"] as? [String: Any])?["defaults"] as? [String: Any], status])
+        let contextPercent = firstMetric(["percentUsed", "contextPercent", "contextUsagePercent"], in: [recent, row, status])
+        if let context, let used {
+            let rawPercent = contextPercent.map { $0 <= 1 ? $0 * 100 : $0 } ?? (context > 0 ? used * 100 / context : 0)
+            let percent = min(100, max(0, rawPercent))
+            meters.append(GatewayMeter(title: "Context", detail: "Context \(compactCount(used))/\(compactCount(context)) · \(Int(percent))%", percent: percent))
+        }
+        if let cacheRead {
+            let rate = firstMetric(["cacheHitPercent", "cacheHitRate"], in: candidates).map { $0 <= 1 ? $0 * 100 : $0 } ?? input.map { cacheRead * 100 / max(cacheRead + $0, 1) }
+            let percent = rate.map { min(100, max(0, $0)) }
+            let writes = cacheWrite.flatMap { $0 > 0 ? $0 : nil } ?? input ?? cacheWrite
+            let suffix = writes.map { ", \(compactCount($0)) new" } ?? ""
+            let rateText = rate.map { String(format: "%.0f%% hit", $0) } ?? "hit rate unavailable"
+            meters.append(GatewayMeter(title: "Cache", detail: "Cache \(rateText) · \(compactCount(cacheRead)) cached\(suffix)", percent: percent))
+        }
+        return meters
+    }
+
+    private static func statusTouchBarPages(details: [String], meters: [GatewayMeter]) -> [String] {
+        let meterPages = meters.map(\.detail)
+        let otherDetails = details.filter { line in
+            !line.hasPrefix("RAM ") && !line.hasPrefix("Host Disk ") && !line.hasPrefix("Context:") && !line.hasPrefix("Context window:") && !line.hasPrefix("Cache:")
+        }
+        let pages = meterPages + otherDetails
+        return pages.isEmpty ? ["Status unavailable"] : pages
+    }
     private static func visualBar(_ percent: Double, width: Int = 8) -> String {
         let normalized = min(100, max(0, percent))
         let filled = Int((normalized / 100 * Double(width)).rounded())
@@ -391,7 +425,7 @@ final class GatewayClient {
         let usageCandidates = [responseUsage, lastUsage, nestedUsage, usage, recent, row, status]
         if let input = firstMetric(["inputTokens", "lastInputTokens", "promptTokens", "input", "tokensIn"], in: usageCandidates),
            let output = firstMetric(["outputTokens", "lastOutputTokens", "completionTokens", "output", "tokensOut"], in: usageCandidates) {
-            lines.append("🔢 \(compactCount(input)) in · \(compactCount(output)) out")
+            lines.append("Tokens: \(compactCount(input)) in · \(compactCount(output)) out")
         }
         let cacheRead = firstMetric(["cacheRead", "cacheReadTokens", "cacheReadInputTokens", "cachedTokens"], in: usageCandidates)
         let cacheWrite = firstMetric(["cacheWrite", "cacheWriteTokens", "cacheCreationInputTokens"], in: usageCandidates)
@@ -403,7 +437,7 @@ final class GatewayClient {
         let costObject = usageCandidates.compactMap { $0?["cost"] as? [String: Any] }.first
         let cost = firstMetric(["estimatedCost", "estimatedCostUsd", "lastCost", "lastReplyCost", "costUsd", "totalCost", "cost"], in: usageCandidates)
             ?? firstMetric(["total", "totalCost", "estimated", "usd"], in: [costObject])
-        if let cost { lines.append(String(format: "💵 $%.4f estimated", cost)) }
+        if let cost { lines.append(String(format: "Cost: $%.4f estimated", cost)) }
         if let cacheRead {
             let hitRate = firstMetric(["cacheHitPercent", "cacheHitRate"], in: usageCandidates).map { $0 <= 1 ? $0 * 100 : $0 }
                 ?? (input.map { cacheRead * 100 / max(cacheRead + $0, 1) })
@@ -411,20 +445,20 @@ final class GatewayClient {
             let hitText = hitRate.map { String(format: "%.0f%% hit", $0) } ?? "hit rate unavailable"
             let newText = newTokens.map { ", \(compactCount($0)) new" } ?? ""
             let hitPercent = hitRate ?? 0
-            lines.append("🗄️ Cache \(hitText) \(visualBar(hitPercent)) · \(compactCount(cacheRead)) cached\(newText)")
+            lines.append("Cache: \(hitText) \(visualBar(hitPercent)) · \(compactCount(cacheRead)) cached\(newText)")
         }
         if let context {
             let used = totalTokens
             if let used {
                 let rawPercentUsed = percent.map { $0 <= 1 ? $0 * 100 : $0 } ?? (context > 0 ? used * 100 / context : 0)
                 let percentUsed = min(100, max(0, rawPercentUsed))
-                lines.append("📚 Context \(compactCount(used))/\(compactCount(context)) · \(Int(percentUsed))% \(visualBar(percentUsed))")
+                lines.append("Context: \(compactCount(used))/\(compactCount(context)) · \(Int(percentUsed))% \(visualBar(percentUsed))")
             } else {
-                lines.append("📚 Context window \(compactCount(context))")
+                lines.append("Context window: \(compactCount(context))")
             }
         }
         if let compactions = firstMetric(["compactionCount", "compactions"], in: [recent, row, status]) {
-            lines.append("🧹 Compactions \(plainCount(compactions))")
+            lines.append("Compactions: \(plainCount(compactions))")
         }
     }
 

@@ -117,9 +117,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         switch identifier {
         case Self.logoID:
             let item = NSCustomTouchBarItem(identifier: identifier)
-            let button = NSButton(image: Self.openClawLogo(), target: self, action: #selector(showStatus))
+            let button = NSButton(title: "ClawBar", image: ClawBarIcon.image(), target: self, action: #selector(showStatus))
             button.isBordered = false
-            button.toolTip = "OpenClaw"
+            button.imagePosition = .imageLeading
+            button.font = .systemFont(ofSize: 10, weight: .semibold)
+            button.toolTip = "ClawBar · OpenClaw Gateway"
             item.view = button
             return item
         case Self.textID:
@@ -154,8 +156,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
                 row.leadingAnchor.constraint(equalTo: container.leadingAnchor),
                 row.trailingAnchor.constraint(equalTo: container.trailingAnchor),
                 row.centerYAnchor.constraint(equalTo: container.centerYAnchor),
-                title.widthAnchor.constraint(equalToConstant: 90),
-                progress.widthAnchor.constraint(equalToConstant: 220),
+                title.widthAnchor.constraint(equalToConstant: 112),
+                progress.widthAnchor.constraint(equalToConstant: 198),
                 progress.heightAnchor.constraint(equalToConstant: 6)
             ])
             pageLabel = label
@@ -178,36 +180,6 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         }
     }
 
-    private static func openClawLogo() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18))
-        image.lockFocus()
-        NSColor.labelColor.setStroke()
-        NSColor.labelColor.setFill()
-        let claws = NSBezierPath()
-        claws.lineWidth = 1.7
-        claws.lineCapStyle = .round
-        claws.lineJoinStyle = .round
-        claws.move(to: NSPoint(x: 8.0, y: 9.0))
-        claws.curve(to: NSPoint(x: 3.0, y: 13.0), controlPoint1: NSPoint(x: 5.5, y: 8.8), controlPoint2: NSPoint(x: 4.0, y: 10.4))
-        claws.curve(to: NSPoint(x: 4.1, y: 16.0), controlPoint1: NSPoint(x: 1.9, y: 14.6), controlPoint2: NSPoint(x: 2.8, y: 16.7))
-        claws.curve(to: NSPoint(x: 7.4, y: 13.0), controlPoint1: NSPoint(x: 5.5, y: 15.6), controlPoint2: NSPoint(x: 6.5, y: 14.1))
-        claws.move(to: NSPoint(x: 10.0, y: 9.0))
-        claws.curve(to: NSPoint(x: 15.0, y: 13.0), controlPoint1: NSPoint(x: 12.5, y: 8.8), controlPoint2: NSPoint(x: 14.0, y: 10.4))
-        claws.curve(to: NSPoint(x: 13.9, y: 16.0), controlPoint1: NSPoint(x: 16.1, y: 14.6), controlPoint2: NSPoint(x: 15.2, y: 16.7))
-        claws.curve(to: NSPoint(x: 10.6, y: 13.0), controlPoint1: NSPoint(x: 12.5, y: 15.6), controlPoint2: NSPoint(x: 11.5, y: 14.1))
-        claws.stroke()
-        let tail = NSBezierPath()
-        tail.lineWidth = 1.7
-        tail.lineCapStyle = .round
-        tail.move(to: NSPoint(x: 9.0, y: 9.0))
-        tail.curve(to: NSPoint(x: 9.0, y: 2.5), controlPoint1: NSPoint(x: 7.8, y: 6.8), controlPoint2: NSPoint(x: 7.8, y: 4.0))
-        tail.curve(to: NSPoint(x: 11.5, y: 2.0), controlPoint1: NSPoint(x: 9.8, y: 1.1), controlPoint2: NSPoint(x: 11.0, y: 1.2))
-        tail.stroke()
-        NSBezierPath(ovalIn: NSRect(x: 7.0, y: 7.0, width: 4.0, height: 4.0)).fill()
-        image.unlockFocus()
-        image.isTemplate = true
-        return image
-    }
     private func button(identifier: NSTouchBarItem.Identifier, title: String, action: Selector) -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: identifier)
         item.view = NSButton(title: title, target: self, action: action)

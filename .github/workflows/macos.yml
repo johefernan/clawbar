@@ -11,10 +11,11 @@ jobs:
       - name: Run regression checks
         run: |
           set -o pipefail
+          set +e
           bash Scripts/test.sh 2>&1 | tee "$RUNNER_TEMP/regression.log"
           status=${PIPESTATUS[0]}
           if [[ $status -ne 0 ]]; then
-            msg=$(tail -5 "$RUNNER_TEMP/regression.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            msg=$(grep -m1 -E "REGRESSION FAILURE|Fatal error|error:|Assertion" "$RUNNER_TEMP/regression.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
             echo "::error title=Regression failure::$msg"
             exit "$status"
           fi

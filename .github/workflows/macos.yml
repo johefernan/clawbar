@@ -9,6 +9,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run regression checks
-        run: bash Scripts/test.sh
+        run: |
+          set -o pipefail
+          bash Scripts/test.sh 2>&1 | tee "$RUNNER_TEMP/regression.log"
+          status=${PIPESTATUS[0]}
+          if [[ $status -ne 0 ]]; then
+            msg=$(tail -5 "$RUNNER_TEMP/regression.log" | tr '\n' ' ' | sed 's/%/%25/g; s/\r/%0D/g')
+            echo "::error title=Regression failure::$msg"
+            exit "$status"
+          fi
+      - name: Upload regression log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-log
+          path: ${{ runner.temp }}/regression.log
       - name: Build Intel macOS app
         run: bash Scripts/build-app.sh

@@ -7,7 +7,7 @@ struct RegressionTests {
     static func main() throws {
         var checks = 0
         func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-            guard condition() else { fatalError(message) }
+            guard condition() else { fatalError("REGRESSION FAILURE #\(checks + 1): " + message) }
             checks += 1
         }
         func meters(_ row: [String: Any]) -> [GatewayMeter] {

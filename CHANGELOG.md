@@ -6,16 +6,17 @@ Notable changes to ClawBar are documented here.
 
 ### Added
 
-- Optional Touch Bar brightness and output-volume controls with color-coded low/high level buttons and 5% adjustments per tap.
-- A far-right mute toggle and persistent Settings checkboxes to show or hide brightness, volume, and mute controls.
-- A color-coded Touch Bar controller group, collapsed by default behind a right-aligned gear icon; expanding it reveals brightness, volume, and mute, with mute at the far right.
+- Separate right-aligned brightness and audio buttons, each opening its own native Touch Bar popover with a close button.
+- Continuous brightness and volume sliders alongside color-coded low/high icon buttons with 5% adjustments per tap.
+- Mute inside the audio popover, with a red muted state.
 
 ### Changed
 
-- Simplified the Touch Bar Settings labels to **Brightness**, **Volume**, and **Mute**.
-- Replaced sliders, then minus/plus buttons and percentage readouts, with compact low/high sun and speaker icon buttons.
+- Replaced the shared gear expander and custom fade with native popovers; menus start collapsed and no longer use the old shared expansion preference.
+- Settings now contains only **Brightness** and **Volume** visibility choices. Volume includes mute; the old independent mute preference is no longer used.
+- Removed numeric percentage readouts and textual minus/plus buttons in favor of sun and speaker icons.
 
 ### Fixed
 
-- Removed whole-Touch-Bar dismissal/recreation from controller toggles and Settings changes, addressing the source of the transition blink. Added a short AppKit fade for expansion/collapse, respecting Reduce Motion, and invalidated stale collapse completions after rapid toggles or Settings changes. Target-Mac visual validation remains pending.
-
+- Settings updates preserve the existing Touch Bar and status/page items. Hiding a controller dismisses its popover without dismissing/recreating the parent bar.
+- Added regression coverage for independent visibility, native popover wiring, slider ranges/actions, icon-only buttons, and audio-only mute. Native compilation and physical Touch Bar behavior remain pending target-Mac verification.

@@ -5,8 +5,6 @@ import Foundation
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let showBrightnessKey = "showTouchBarBrightnessControl"
     private static let showVolumeKey = "showTouchBarVolumeControl"
-    private static let showMuteKey = "showTouchBarMuteControl"
-    private static let controllersExpandedKey = "touchBarBrightnessVolumeExpanded"
 
     private var statusItem: NSStatusItem?
     private let touchBar = TouchBarPresenter()
@@ -17,7 +15,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tokenField: NSSecureTextField?
     private var brightnessCheckbox: NSButton?
     private var volumeCheckbox: NSButton?
-    private var muteCheckbox: NSButton?
     private var refreshing = false
     private var refreshRequested = false
     private var lastUpdated: Date?
@@ -37,21 +34,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: [
             Self.showBrightnessKey: true,
-            Self.showVolumeKey: true,
-            Self.showMuteKey: true,
-            Self.controllersExpandedKey: false
+            Self.showVolumeKey: true
         ])
         setupMenu()
         touchBar.onStatus = { [weak self] in self?.showStatus() }
         touchBar.onHost = { [weak self] in self?.showHostOnly() }
-        touchBar.onControllersExpandedChange = { expanded in
-            UserDefaults.standard.set(expanded, forKey: Self.controllersExpandedKey)
-        }
         touchBar.configureControls(
             showBrightness: UserDefaults.standard.bool(forKey: Self.showBrightnessKey),
-            showVolume: UserDefaults.standard.bool(forKey: Self.showVolumeKey),
-            showMute: UserDefaults.standard.bool(forKey: Self.showMuteKey),
-            controllersExpanded: UserDefaults.standard.bool(forKey: Self.controllersExpandedKey)
+            showVolume: UserDefaults.standard.bool(forKey: Self.showVolumeKey)
         )
         _ = touchBar.install()
         render()
@@ -175,14 +165,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
         let brightness = NSButton(checkboxWithTitle: "Brightness", target: self, action: #selector(touchBarControlsChanged))
         let volume = NSButton(checkboxWithTitle: "Volume", target: self, action: #selector(touchBarControlsChanged))
-        let mute = NSButton(checkboxWithTitle: "Mute", target: self, action: #selector(touchBarControlsChanged))
         brightness.state = UserDefaults.standard.bool(forKey: Self.showBrightnessKey) ? .on : .off
         volume.state = UserDefaults.standard.bool(forKey: Self.showVolumeKey) ? .on : .off
-        mute.state = UserDefaults.standard.bool(forKey: Self.showMuteKey) ? .on : .off
-        let note = NSTextField(wrappingLabelWithString: "Changes apply immediately. Brightness is available for supported built-in displays; volume and mute depend on the selected audio output.")
+        let note = NSTextField(wrappingLabelWithString: "Changes apply immediately. Volume includes mute. Brightness requires a supported built-in display; audio controls depend on the selected output.")
         note.textColor = .secondaryLabelColor
 
-        let stack = NSStackView(views: [heading, brightness, volume, mute, note])
+        let stack = NSStackView(views: [heading, brightness, volume, note])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
@@ -198,7 +186,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.contentView = content
         brightnessCheckbox = brightness
         volumeCheckbox = volume
-        muteCheckbox = mute
         touchBarSettingsWindow = window
         window.center()
         window.makeKeyAndOrderFront(nil)
@@ -208,15 +195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func touchBarControlsChanged() {
         let showBrightness = brightnessCheckbox?.state == .on
         let showVolume = volumeCheckbox?.state == .on
-        let showMute = muteCheckbox?.state == .on
         UserDefaults.standard.set(showBrightness, forKey: Self.showBrightnessKey)
         UserDefaults.standard.set(showVolume, forKey: Self.showVolumeKey)
-        UserDefaults.standard.set(showMute, forKey: Self.showMuteKey)
         touchBar.configureControls(
             showBrightness: showBrightness,
-            showVolume: showVolume,
-            showMute: showMute,
-            controllersExpanded: UserDefaults.standard.bool(forKey: Self.controllersExpandedKey)
+            showVolume: showVolume
         )
     }
 

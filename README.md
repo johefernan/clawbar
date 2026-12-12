@@ -11,7 +11,7 @@ See [CHANGELOG.md](CHANGELOG.md) for recent changes.
 - Gateway-host CPU/RAM/disk usage via read-only `system.info`; concise Status with RAM, Host Disk, uptime, and available session details.
 - Additional OpenClaw runtime and session context from the Gateway `status` RPC.
 - A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars and native per-metric SF Symbols; matching host-only and refresh choices are available in the menu-bar menu.
-- Optional Touch Bar brightness and output-volume buttons use low/high sun and speaker icons; each tap still adjusts by 5%. The percentage readouts are omitted for a cleaner Touch Bar. A gear icon at the right margin expands or collapses the brightness, volume, and mute controls together; the expanded mute button is at the far right. The menu-bar **Settings…** window can also toggle each control and remembers the choices.
+- Separate right-aligned brightness (yellow sun) and audio (blue speaker) buttons open native Touch Bar popovers. Each menu includes a continuous slider and low/high icon buttons for 5% steps; audio also includes mute (red when muted). Use the native close button to return to the status row. **Settings…** remembers **Brightness** and **Volume** visibility; Volume includes mute, with no separate mute preference. Menus start collapsed, and the old shared expansion preference is no longer used.
 - Controller toggles update the existing Touch Bar in place with a short AppKit fade rather than dismissing and presenting the whole bar. Reduce Motion disables the fade. This is a custom transition, not Apple's private Control Strip animation; smoothness still needs on-device verification.
 - A custom monochrome claw mark for the menu-bar button, rendered as a template image so macOS adapts it to light and dark appearances.
 - Intel build targeting the 2019 MacBook Pro 16-inch (`MacBookPro16,1`); latest-change validation remains a release step.
@@ -85,10 +85,10 @@ Manual checks before a release:
 - Save Settings, reopen it, use the red close button, and reopen again; ClawBar should remain running.
 - Save a different endpoint while a refresh is active; old data must not replace the new endpoint view.
 - Check dark/light menu appearance, single-row meters, visible page counters, low/high brightness and volume icon buttons, and mute on the real Touch Bar.
-- Confirm the colored brightness, volume, and mute controls start collapsed; the right-aligned gear expands/collapses the group and remembers its state after relaunch; mute should be at the far right when expanded.
-- Toggle the gear repeatedly and change Settings during a transition: status/page content must not blink or reset, controls must match the latest selection, and the fade should be smooth. Repeat with macOS Reduce Motion enabled.
+- Confirm separate sun and speaker buttons appear at the right margin, each opens only its own native popover, and its close button returns to the unchanged status/page selection. Audio must include mute; brightness must not. Relaunch starts with both menus collapsed.
+- Open/close both popovers repeatedly, switch between them, and change Settings while a menu is open: the status/page must not reset and hidden controllers must close. Check native transitions on the physical Touch Bar, including with Reduce Motion enabled. Settings must contain only Brightness and Volume; disabling Volume must also hide mute.
 - Toggle each Touch Bar controller in **Settings…** and confirm it appears/disappears immediately and the choice persists after relaunch.
-- Confirm the dimmer/brighter and quieter/louder icon buttons change brightness/volume by 5% per tap, brightness changes the built-in display, volume changes the selected output, and the far-right mute button toggles mute state.
+- Confirm dimmer/brighter and quieter/louder buttons change values by 5% per tap, sliders adjust continuously across their full range, and both input methods stay synchronized. Check external hardware-key changes, unavailable devices, bounds, and the red muted state. Brightness affects the supported built-in display; audio affects the selected output.
 - Verify missing/denied Keychain access does not repeatedly prompt on timer refreshes.
 - Stop or stall the Gateway and confirm the UI eventually reports failure and can refresh again.
 

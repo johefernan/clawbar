@@ -30,38 +30,18 @@ struct RegressionTests {
         let bar = GatewayMeter(title: "Context", detail: "Context 44k/272k", percent: 16)
         let pages = GatewayClient.statusTouchBarPages(details: ["Context: 44k/272k", "Model: example"], meters: [bar])
         expect(pages == [bar.detail, "Model: example"], "meter/detail alignment and deduplication")
-        let allControls = TouchBarPresenter.defaultItemIdentifiers(
-            showBrightness: true, showVolume: true, showMute: true, controllersExpanded: true
-        ).map { $0.rawValue }
-        expect(Array(allControls.suffix(5)) == [
-            NSTouchBarItem.Identifier.flexibleSpace.rawValue,
-            "com.johefernan.clawbar.controls",
-            "com.johefernan.clawbar.brightness",
-            "com.johefernan.clawbar.volume",
-            "com.johefernan.clawbar.mute"
-        ], "colored controllers are right-aligned with mute at the far right")
-        let collapsedControls = TouchBarPresenter.defaultItemIdentifiers(
-            showBrightness: true, showVolume: true, showMute: true, controllersExpanded: false
-        ).map { $0.rawValue }
-        expect(Array(collapsedControls.suffix(2)) == [
-                   NSTouchBarItem.Identifier.flexibleSpace.rawValue,
-                   "com.johefernan.clawbar.controls"
-               ] &&
-               !collapsedControls.contains("com.johefernan.clawbar.brightness") &&
-               !collapsedControls.contains("com.johefernan.clawbar.volume") &&
-               !collapsedControls.contains("com.johefernan.clawbar.mute"),
-               "gear collapses brightness, volume, and mute at the right margin")
-        let muteOnly = TouchBarPresenter.defaultItemIdentifiers(
-            showBrightness: false, showVolume: false, showMute: true, controllersExpanded: true
-        ).map { $0.rawValue }
-        expect(Array(muteOnly.suffix(2)) == [
-            "com.johefernan.clawbar.controls",
-            "com.johefernan.clawbar.mute"
-        ], "mute remains the rightmost item when shown alone")
-        let noOptionalControls = TouchBarPresenter.defaultItemIdentifiers(
-            showBrightness: false, showVolume: false, showMute: false, controllersExpanded: false
-        ).map { $0.rawValue }
-        expect(!noOptionalControls.contains("com.johefernan.clawbar.brightness") && !noOptionalControls.contains("com.johefernan.clawbar.volume") && !noOptionalControls.contains("com.johefernan.clawbar.mute"), "settings can hide every optional controller")
+        let brightnessID = NSTouchBarItem.Identifier("com.johefernan.clawbar.brightness")
+        let volumeID = NSTouchBarItem.Identifier("com.johefernan.clawbar.volume")
+        let baseItems = TouchBarPresenter.defaultItemIdentifiers(showBrightness: false, showVolume: false)
+        for showBrightness in [false, true] {
+            for showVolume in [false, true] {
+                let ids = TouchBarPresenter.defaultItemIdentifiers(showBrightness: showBrightness, showVolume: showVolume)
+                expect(ids.contains(brightnessID) == showBrightness, "Settings controls brightness launcher")
+                expect(ids.contains(volumeID) == showVolume, "Settings controls audio launcher including mute")
+                expect(ids.contains(.flexibleSpace) == (showBrightness || showVolume), "launchers stay right-aligned")
+                expect(ids.count == baseItems.count + (showBrightness || showVolume ? 1 : 0) + (showBrightness ? 1 : 0) + (showVolume ? 1 : 0), "no separate gear or mute item")
+            }
+        }
         for address in ["wss://gateway.example.com", "ws://localhost:18789", "ws://127.0.0.1:18789", "ws://[::1]:18789"] {
             try GatewayClient.validate(URL(string: address)!)
             checks += 1
@@ -80,26 +60,41 @@ struct RegressionTests {
         let liveBar = presenter.makeTouchBar()
         let statusID = NSTouchBarItem.Identifier("com.johefernan.clawbar.status")
         let infoID = NSTouchBarItem.Identifier("com.johefernan.clawbar.info")
-        let gearID = NSTouchBarItem.Identifier("com.johefernan.clawbar.controls")
-        let volumeID = NSTouchBarItem.Identifier("com.johefernan.clawbar.volume")
         let statusItem = liveBar.item(forIdentifier: statusID)
         let infoItem = liveBar.item(forIdentifier: infoID)
-        let gearItem = liveBar.item(forIdentifier: gearID) as? NSCustomTouchBarItem
-        expect(statusItem != nil && infoItem != nil && gearItem != nil, "create stable Touch Bar items")
-        for _ in 0..<10 {
-            presenter.setControllersExpanded(true, animated: false)
-            expect(liveBar.defaultItemIdentifiers.contains(volumeID), "expand updates the existing bar")
-            expect((gearItem?.view as? NSButton)?.toolTip == "Hide Touch Bar controls", "gear label tracks expansion")
-            presenter.setControllersExpanded(false, animated: false)
-            expect(!liveBar.defaultItemIdentifiers.contains(volumeID), "collapse updates the existing bar")
-            expect(liveBar.item(forIdentifier: statusID) === statusItem &&
-                   liveBar.item(forIdentifier: infoID) === infoItem &&
-                   liveBar.item(forIdentifier: gearID) === gearItem,
-                   "repeated toggles preserve status, page, and gear item identity")
+        let brightnessItem = liveBar.item(forIdentifier: brightnessID) as? NSPopoverTouchBarItem
+        let audioItem = liveBar.item(forIdentifier: volumeID) as? NSPopoverTouchBarItem
+        expect(statusItem != nil && infoItem != nil && brightnessItem != nil && audioItem != nil, "create separate native control popovers")
+        for (popover, contentName, expectedButtons, sliderAction) in [
+            (brightnessItem, "com.johefernan.clawbar.brightness.levels", 2, "brightnessChanged:"),
+            (audioItem, "com.johefernan.clawbar.audio.levels", 3, "volumeChanged:")
+        ] {
+            guard let popover else { fatalError("missing popover") }
+            expect(popover.showsCloseButton, "each menu has a native close control")
+            let launcher = popover.collapsedRepresentation as? NSButton
+            expect(launcher?.target === popover && launcher?.action == #selector(NSPopoverTouchBarItem.showPopover(_:)), "launcher opens its own popover")
+            let contentID = NSTouchBarItem.Identifier(contentName)
+            expect(popover.popoverTouchBar.defaultItemIdentifiers == [contentID], "each popover owns its controller")
+            let content = popover.popoverTouchBar.item(forIdentifier: contentID) as? NSCustomTouchBarItem
+            guard let stack = content?.view as? NSStackView else { fatalError("missing control stack") }
+            let sliders = stack.arrangedSubviews.compactMap { $0 as? NSSlider }
+            let buttons = stack.arrangedSubviews.compactMap { $0 as? NSButton }
+            expect(sliders.count == 1 && buttons.count == expectedButtons, "slider plus level buttons, with mute only in audio")
+            expect(sliders.first?.minValue == 0 && sliders.first?.maxValue == 1 && sliders.first?.isContinuous == true, "continuous full-range slider")
+            expect(sliders.first?.action == NSSelectorFromString(sliderAction) && sliders.first?.target === presenter, "slider targets its matching system control")
+            expect(buttons.prefix(2).allSatisfy { $0.title.isEmpty && $0.image != nil && ($0.toolTip?.contains("5%") ?? false) }, "icon-only level buttons retain 5% steps")
+            if expectedButtons == 3 {
+                expect(buttons.last?.action == NSSelectorFromString("toggleMute"), "audio menu always contains mute")
+            }
         }
-        presenter.configureControls(showBrightness: false, showVolume: true, showMute: false, controllersExpanded: true)
-        expect(liveBar.defaultItemIdentifiers.contains(volumeID) && liveBar.item(forIdentifier: infoID) === infoItem,
-               "Settings changes also preserve the presented bar and page")
+        for _ in 0..<10 {
+            presenter.configureControls(showBrightness: false, showVolume: true)
+            expect(!liveBar.defaultItemIdentifiers.contains(brightnessID) && liveBar.defaultItemIdentifiers.contains(volumeID), "hide brightness without hiding audio")
+            presenter.configureControls(showBrightness: true, showVolume: false)
+            expect(liveBar.defaultItemIdentifiers.contains(brightnessID) && !liveBar.defaultItemIdentifiers.contains(volumeID), "hide audio and its mute together")
+            presenter.configureControls(showBrightness: true, showVolume: true)
+            expect(liveBar.item(forIdentifier: statusID) === statusItem && liveBar.item(forIdentifier: infoID) === infoItem, "Settings updates preserve status/page item identity")
+        }
         let view = TouchBarPageView(frame: NSRect(x: 0, y: 0, width: 330, height: 24))
         for (index, title) in ["RAM", "Host Disk", "Context"].enumerated() {
             view.update(text: title, pageIndex: index, pageCount: 9, meter: GatewayMeter(title: title, detail: "numeric detail", percent: 50))

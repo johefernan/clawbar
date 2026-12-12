@@ -178,7 +178,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         guard let bar else { return }
         PrivateTouchBar.dismiss(bar)
         buildBar()
-        if let bar { PrivateTouchBar.present(bar, placement: 1, trayID: Self.trayID) }
+        if let updatedBar = self.bar { PrivateTouchBar.present(updatedBar, placement: 1, trayID: Self.trayID) }
         refreshSystemControls()
         onControllersExpandedChange?(controllersExpanded)
     }

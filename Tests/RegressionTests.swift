@@ -76,6 +76,30 @@ struct RegressionTests {
             expect(image != nil, "\(label) must map to an available SF Symbol")
         }
         _ = NSApplication.shared
+        let presenter = TouchBarPresenter()
+        let liveBar = presenter.makeTouchBar()
+        let statusID = NSTouchBarItem.Identifier("com.johefernan.clawbar.status")
+        let infoID = NSTouchBarItem.Identifier("com.johefernan.clawbar.info")
+        let gearID = NSTouchBarItem.Identifier("com.johefernan.clawbar.controls")
+        let volumeID = NSTouchBarItem.Identifier("com.johefernan.clawbar.volume")
+        let statusItem = liveBar.item(forIdentifier: statusID)
+        let infoItem = liveBar.item(forIdentifier: infoID)
+        let gearItem = liveBar.item(forIdentifier: gearID) as? NSCustomTouchBarItem
+        expect(statusItem != nil && infoItem != nil && gearItem != nil, "create stable Touch Bar items")
+        for _ in 0..<10 {
+            presenter.setControllersExpanded(true, animated: false)
+            expect(liveBar.defaultItemIdentifiers.contains(volumeID), "expand updates the existing bar")
+            expect((gearItem?.view as? NSButton)?.toolTip == "Hide Touch Bar controls", "gear label tracks expansion")
+            presenter.setControllersExpanded(false, animated: false)
+            expect(!liveBar.defaultItemIdentifiers.contains(volumeID), "collapse updates the existing bar")
+            expect(liveBar.item(forIdentifier: statusID) === statusItem &&
+                   liveBar.item(forIdentifier: infoID) === infoItem &&
+                   liveBar.item(forIdentifier: gearID) === gearItem,
+                   "repeated toggles preserve status, page, and gear item identity")
+        }
+        presenter.configureControls(showBrightness: false, showVolume: true, showMute: false, controllersExpanded: true)
+        expect(liveBar.defaultItemIdentifiers.contains(volumeID) && liveBar.item(forIdentifier: infoID) === infoItem,
+               "Settings changes also preserve the presented bar and page")
         let view = TouchBarPageView(frame: NSRect(x: 0, y: 0, width: 330, height: 24))
         for (index, title) in ["RAM", "Host Disk", "Context"].enumerated() {
             view.update(text: title, pageIndex: index, pageCount: 9, meter: GatewayMeter(title: title, detail: "numeric detail", percent: 50))

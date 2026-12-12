@@ -15,3 +15,7 @@ Notable changes to ClawBar are documented here.
 - Simplified the Touch Bar Settings labels to **Brightness**, **Volume**, and **Mute**.
 - Replaced the brightness and volume sliders with discrete minus/plus controls for precise adjustments.
 
+### Fixed
+
+- Removed whole-Touch-Bar dismissal/recreation from controller toggles and Settings changes, addressing the source of the transition blink. Added a short AppKit fade for expansion/collapse, respecting Reduce Motion, and invalidated stale collapse completions after rapid toggles or Settings changes. Target-Mac visual validation remains pending.
+

@@ -31,6 +31,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private weak var volumePlusButton: NSButton?
     private weak var volumeValueLabel: NSTextField?
     private weak var muteButton: NSButton?
+    private weak var controlsButton: NSButton?
+    private var layoutRevision = 0
     private var controlsTimer: Timer?
     private var meters: [GatewayMeter] = []
     private var showsBrightness = true
@@ -47,7 +49,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         item.view = NSButton(title: "ClawBar", target: self, action: #selector(showStatus))
         trayItem = item
         PrivateTouchBar.addTrayItem(item)
-        buildBar()
+        makeTouchBar()
         PrivateTouchBar.setControlStripPresence(Self.trayID, true)
         if let bar { PrivateTouchBar.present(bar, placement: 1, trayID: Self.trayID) }
         controlsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
@@ -63,11 +65,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         showsVolume = showVolume
         showsMute = showMute
         self.controllersExpanded = controllersExpanded
-        guard bar != nil else { return }
-        if let bar { PrivateTouchBar.dismiss(bar) }
-        buildBar()
-        if let bar { PrivateTouchBar.present(bar, placement: 1, trayID: Self.trayID) }
-        refreshSystemControls()
+        updateControlsLayout(animated: false)
     }
 
     static func defaultItemIdentifiers(
@@ -89,7 +87,9 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         return identifiers
     }
 
-    private func buildBar() {
+    @discardableResult
+    func makeTouchBar() -> NSTouchBar {
+        layoutRevision += 1
         let next = NSTouchBar()
         next.delegate = self
         next.defaultItemIdentifiers = Self.defaultItemIdentifiers(
@@ -109,6 +109,56 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         volumePlusButton = nil
         volumeValueLabel = nil
         muteButton = nil
+        controlsButton = nil
+        return next
+    }
+
+    // Updating the item list preserves the presented bar and status/page views.
+    // Only the local controls fade; never dismiss the system-modal bar here.
+    private func updateControlsLayout(animated: Bool) {
+        guard let currentBar = bar else { return }
+        layoutRevision += 1
+        let revision = layoutRevision
+        let identifiers = Self.defaultItemIdentifiers(
+            showBrightness: showsBrightness, showVolume: showsVolume,
+            showMute: showsMute, controllersExpanded: controllersExpanded
+        )
+        let label = controllersExpanded ? "Hide Touch Bar controls" : "Show Touch Bar controls"
+        controlsButton?.toolTip = label
+        controlsButton?.setAccessibilityLabel(label)
+        let duration: TimeInterval = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.18 : 0
+        let controlIDs = [Self.brightnessID, Self.volumeID, Self.muteID]
+        let visibleViews = currentBar.defaultItemIdentifiers.compactMap { id -> NSView? in
+            guard controlIDs.contains(id) else { return nil }
+            return (currentBar.item(forIdentifier: id) as? NSCustomTouchBarItem)?.view
+        }
+
+        if !controllersExpanded && duration > 0 && !visibleViews.isEmpty {
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = duration
+                for view in visibleViews { view.animator().alphaValue = 0 }
+            }, completionHandler: { [weak self, weak currentBar] in
+                Task { @MainActor in
+                    // Rapid toggles/settings edits must invalidate an older collapse.
+                    guard let self, let currentBar,
+                          self.bar === currentBar, self.layoutRevision == revision else { return }
+                    currentBar.defaultItemIdentifiers = identifiers
+                    for view in visibleViews { view.alphaValue = 1 }
+                }
+            })
+        } else {
+            currentBar.defaultItemIdentifiers = identifiers
+            for id in controlIDs {
+                guard identifiers.contains(id),
+                      let view = (currentBar.item(forIdentifier: id) as? NSCustomTouchBarItem)?.view else { continue }
+                view.alphaValue = duration > 0 ? 0 : 1
+                NSAnimationContext.runAnimationGroup { context in
+                    context.duration = duration
+                    view.animator().alphaValue = 1
+                }
+            }
+        }
+        refreshSystemControls()
     }
 
     func update(_ newPages: [String], meters newMeters: [GatewayMeter] = []) {
@@ -119,6 +169,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     }
 
     func uninstall() {
+        layoutRevision += 1
         controlsTimer?.invalidate()
         controlsTimer = nil
         if let bar { PrivateTouchBar.dismiss(bar) }
@@ -136,6 +187,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         volumePlusButton = nil
         volumeValueLabel = nil
         muteButton = nil
+        controlsButton = nil
     }
 
     private func renderCurrentPage() {
@@ -175,12 +227,13 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func toggleControllers() {
-        controllersExpanded.toggle()
-        guard let bar else { return }
-        PrivateTouchBar.dismiss(bar)
-        buildBar()
-        if let updatedBar = self.bar { PrivateTouchBar.present(updatedBar, placement: 1, trayID: Self.trayID) }
-        refreshSystemControls()
+        setControllersExpanded(!controllersExpanded)
+    }
+
+    func setControllersExpanded(_ expanded: Bool, animated: Bool = true) {
+        guard controllersExpanded != expanded else { return }
+        controllersExpanded = expanded
+        updateControlsLayout(animated: animated)
         onControllersExpandedChange?(controllersExpanded)
     }
 
@@ -294,6 +347,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             button.imagePosition = .imageOnly
             button.toolTip = label
             button.setAccessibilityLabel(label)
+            controlsButton = button
             item.view = button
             return item
         case Self.brightnessID:

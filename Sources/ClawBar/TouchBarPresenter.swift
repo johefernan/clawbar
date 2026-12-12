@@ -26,10 +26,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private weak var nextButton: NSButton?
     private weak var brightnessMinusButton: NSButton?
     private weak var brightnessPlusButton: NSButton?
-    private weak var brightnessValueLabel: NSTextField?
     private weak var volumeMinusButton: NSButton?
     private weak var volumePlusButton: NSButton?
-    private weak var volumeValueLabel: NSTextField?
     private weak var muteButton: NSButton?
     private weak var controlsButton: NSButton?
     private var layoutRevision = 0
@@ -104,10 +102,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         nextButton = nil
         brightnessMinusButton = nil
         brightnessPlusButton = nil
-        brightnessValueLabel = nil
         volumeMinusButton = nil
         volumePlusButton = nil
-        volumeValueLabel = nil
         muteButton = nil
         controlsButton = nil
         return next
@@ -182,10 +178,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         nextButton = nil
         brightnessMinusButton = nil
         brightnessPlusButton = nil
-        brightnessValueLabel = nil
         volumeMinusButton = nil
         volumePlusButton = nil
-        volumeValueLabel = nil
         muteButton = nil
         controlsButton = nil
     }
@@ -273,20 +267,16 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     private func refreshSystemControls() {
         if let value = SystemControls.displayBrightness() {
-            brightnessValueLabel?.stringValue = Self.percentText(value)
             brightnessMinusButton?.isEnabled = value > 0
             brightnessPlusButton?.isEnabled = value < 1
         } else {
-            brightnessValueLabel?.stringValue = "—"
             brightnessMinusButton?.isEnabled = false
             brightnessPlusButton?.isEnabled = false
         }
         if let value = SystemControls.outputVolume() {
-            volumeValueLabel?.stringValue = Self.percentText(value)
             volumeMinusButton?.isEnabled = value > 0
             volumePlusButton?.isEnabled = value < 1
         } else {
-            volumeValueLabel?.stringValue = "—"
             volumeMinusButton?.isEnabled = false
             volumePlusButton?.isEnabled = false
         }
@@ -351,20 +341,22 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             item.view = button
             return item
         case Self.brightnessID:
-            return stepperItem(
+            return levelControlItem(
                 identifier: identifier,
                 title: "Brightness",
-                symbol: "sun.max.fill",
+                lowerSymbol: "sun.min.fill",
+                upperSymbol: "sun.max.fill",
                 color: .systemYellow,
                 value: SystemControls.displayBrightness(),
                 decreaseAction: #selector(decreaseBrightness),
                 increaseAction: #selector(increaseBrightness)
             )
         case Self.volumeID:
-            return stepperItem(
+            return levelControlItem(
                 identifier: identifier,
                 title: "Volume",
-                symbol: "speaker.wave.2.fill",
+                lowerSymbol: "speaker.wave.1.fill",
+                upperSymbol: "speaker.wave.3.fill",
                 color: .systemBlue,
                 value: SystemControls.outputVolume(),
                 decreaseAction: #selector(decreaseVolume),
@@ -392,10 +384,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         }
     }
 
-    private func stepperItem(
+    private func levelControlItem(
         identifier: NSTouchBarItem.Identifier,
         title: String,
-        symbol: String,
+        lowerSymbol: String,
+        upperSymbol: String,
         color: NSColor,
         value: Float?,
         decreaseAction: Selector,
@@ -408,60 +401,44 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         stack.spacing = 3
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        let imageView = NSImageView(image: symbolImage(symbol, description: title))
-        imageView.contentTintColor = color
-        imageView.imageScaling = .scaleProportionallyDown
-        NSLayoutConstraint.activate([
-            imageView.widthAnchor.constraint(equalToConstant: 15),
-            imageView.heightAnchor.constraint(equalToConstant: 15)
-        ])
-
-        let decrease = NSButton(title: "−", target: self, action: decreaseAction)
         let stepPercent = Int(Self.adjustmentStep * 100)
         let decreaseDescription = "Decrease " + title.lowercased() + " by " + String(stepPercent) + "%"
-        decrease.isBordered = false
-        decrease.contentTintColor = color
-        decrease.toolTip = decreaseDescription
-        decrease.setAccessibilityLabel(decreaseDescription)
-        decrease.isEnabled = value.map { $0 > 0 } ?? false
-        decrease.widthAnchor.constraint(equalToConstant: 22).isActive = true
-
-        let valueLabel = NSTextField(labelWithString: value.map { Self.percentText($0) } ?? "—")
-        valueLabel.alignment = .center
-        valueLabel.font = .systemFont(ofSize: 10, weight: .medium)
-        valueLabel.textColor = color
-        valueLabel.widthAnchor.constraint(equalToConstant: 30).isActive = true
-
-        let increase = NSButton(title: "+", target: self, action: increaseAction)
         let increaseDescription = "Increase " + title.lowercased() + " by " + String(stepPercent) + "%"
-        increase.isBordered = false
-        increase.contentTintColor = color
-        increase.toolTip = increaseDescription
-        increase.setAccessibilityLabel(increaseDescription)
-        increase.isEnabled = value.map { $0 < 1 } ?? false
-        increase.widthAnchor.constraint(equalToConstant: 22).isActive = true
 
-        stack.addArrangedSubview(imageView)
+        let decrease = levelButton(
+            symbol: lowerSymbol, description: decreaseDescription, color: color,
+            action: decreaseAction, enabled: value.map { $0 > 0 } ?? false
+        )
+        let increase = levelButton(
+            symbol: upperSymbol, description: increaseDescription, color: color,
+            action: increaseAction, enabled: value.map { $0 < 1 } ?? false
+        )
         stack.addArrangedSubview(decrease)
-        stack.addArrangedSubview(valueLabel)
         stack.addArrangedSubview(increase)
-        stack.widthAnchor.constraint(equalToConstant: 104).isActive = true
+        stack.widthAnchor.constraint(equalToConstant: 72).isActive = true
         stack.heightAnchor.constraint(equalToConstant: 30).isActive = true
         item.view = stack
         if identifier == Self.brightnessID {
             brightnessMinusButton = decrease
             brightnessPlusButton = increase
-            brightnessValueLabel = valueLabel
         } else if identifier == Self.volumeID {
             volumeMinusButton = decrease
             volumePlusButton = increase
-            volumeValueLabel = valueLabel
         }
         return item
     }
 
-    private static func percentText(_ value: Float) -> String {
-        String(Int((value * 100).rounded())) + "%"
+    private func levelButton(symbol: String, description: String, color: NSColor, action: Selector, enabled: Bool) -> NSButton {
+        let button = NSButton(image: symbolImage(symbol, description: description), target: self, action: action)
+        button.isBordered = false
+        button.contentTintColor = color
+        button.imagePosition = .imageOnly
+        button.toolTip = description
+        button.setAccessibilityLabel(description)
+        button.isEnabled = enabled
+        button.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        button.heightAnchor.constraint(equalToConstant: 30).isActive = true
+        return button
     }
 
     private func symbolImage(_ name: String, description: String) -> NSImage {

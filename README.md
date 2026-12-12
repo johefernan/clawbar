@@ -11,7 +11,7 @@ See [CHANGELOG.md](CHANGELOG.md) for recent changes.
 - Gateway-host CPU/RAM/disk usage via read-only `system.info`; concise Status with RAM, Host Disk, uptime, and available session details.
 - Additional OpenClaw runtime and session context from the Gateway `status` RPC.
 - A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars and native per-metric SF Symbols; matching host-only and refresh choices are available in the menu-bar menu.
-- Optional Touch Bar brightness and output-volume controls with 5% minus/plus steps, current percentage displays, and color-coded icons/buttons. A gear icon at the right margin expands or collapses the brightness, volume, and mute controls together; the expanded mute button is at the far right. The menu-bar **Settings…** window can also toggle each control and remembers the choices.
+- Optional Touch Bar brightness and output-volume buttons use low/high sun and speaker icons; each tap still adjusts by 5%. The percentage readouts are omitted for a cleaner Touch Bar. A gear icon at the right margin expands or collapses the brightness, volume, and mute controls together; the expanded mute button is at the far right. The menu-bar **Settings…** window can also toggle each control and remembers the choices.
 - Controller toggles update the existing Touch Bar in place with a short AppKit fade rather than dismissing and presenting the whole bar. Reduce Motion disables the fade. This is a custom transition, not Apple's private Control Strip animation; smoothness still needs on-device verification.
 - A custom monochrome claw mark for the menu-bar button, rendered as a template image so macOS adapts it to light and dark appearances.
 - Intel build targeting the 2019 MacBook Pro 16-inch (`MacBookPro16,1`); latest-change validation remains a release step.
@@ -84,11 +84,11 @@ Manual checks before a release:
 
 - Save Settings, reopen it, use the red close button, and reopen again; ClawBar should remain running.
 - Save a different endpoint while a refresh is active; old data must not replace the new endpoint view.
-- Check dark/light menu appearance, single-row meters, visible page counters, and brightness/volume minus-plus controls and mute on the real Touch Bar.
+- Check dark/light menu appearance, single-row meters, visible page counters, low/high brightness and volume icon buttons, and mute on the real Touch Bar.
 - Confirm the colored brightness, volume, and mute controls start collapsed; the right-aligned gear expands/collapses the group and remembers its state after relaunch; mute should be at the far right when expanded.
 - Toggle the gear repeatedly and change Settings during a transition: status/page content must not blink or reset, controls must match the latest selection, and the fade should be smooth. Repeat with macOS Reduce Motion enabled.
 - Toggle each Touch Bar controller in **Settings…** and confirm it appears/disappears immediately and the choice persists after relaunch.
-- Confirm each brightness/volume tap changes the value by 5%, the percentage readout updates, brightness changes the built-in display, volume changes the selected output, and the far-right mute button toggles mute state.
+- Confirm the dimmer/brighter and quieter/louder icon buttons change brightness/volume by 5% per tap, brightness changes the built-in display, volume changes the selected output, and the far-right mute button toggles mute state.
 - Verify missing/denied Keychain access does not repeatedly prompt on timer refreshes.
 - Stop or stall the Gateway and confirm the UI eventually reports failure and can refresh again.
 

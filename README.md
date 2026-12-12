@@ -11,8 +11,8 @@ See [CHANGELOG.md](CHANGELOG.md) for recent changes.
 - Gateway-host CPU/RAM/disk usage via read-only `system.info`; concise Status with RAM, Host Disk, uptime, and available session details.
 - Additional OpenClaw runtime and session context from the Gateway `status` RPC.
 - A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars and native per-metric SF Symbols; matching host-only and refresh choices are available in the menu-bar menu.
-- Separate right-aligned brightness (yellow sun) and audio (blue speaker) buttons open a dedicated control row. The expanded row contains only less/more icon buttons, a continuous slider, and **×** to close; audio also includes mute (red when muted). Launchers and status controls are hidden until **×** restores the main row. **Settings…** remembers **Brightness** and **Volume** visibility; Volume includes mute. Menus start collapsed.
-- Controller menus update the same Touch Bar rather than dismissing and presenting the entire bar. Expanded controls have explicit widths and the full row available; physical Touch Bar validation remains required.
+- Separate right-aligned brightness (yellow sun) and audio (blue speaker) buttons expand a right-aligned control menu beside the unchanged OpenClaw panel. The menu contains less/more icon buttons, a continuous slider, and **×** to close; audio also includes mute (red when muted). Only the main sun/speaker launcher buttons are hidden while expanded; **×** restores them. **Settings…** remembers **Brightness** and **Volume** visibility; Volume includes mute. Menus start collapsed.
+- Controller menus update the same Touch Bar rather than dismissing and presenting the entire bar. Expanded controls have explicit widths; physical Touch Bar validation remains required.
 - A custom monochrome claw mark for the menu-bar button, rendered as a template image so macOS adapts it to light and dark appearances.
 - Intel build targeting the 2019 MacBook Pro 16-inch (`MacBookPro16,1`); latest-change validation remains a release step.
 
@@ -85,7 +85,7 @@ Manual checks before a release:
 - Save Settings, reopen it, use the red close button, and reopen again; ClawBar should remain running.
 - Save a different endpoint while a refresh is active; old data must not replace the new endpoint view.
 - Check dark/light menu appearance, single-row meters, visible page counters, low/high brightness and volume icon buttons, and mute on the real Touch Bar.
-- Open each controller: only its less/more buttons, slider, **×**, and audio-only mute should be visible. Check that audio is not blank. Press **×** to restore launchers and the previous status/page selection.
+- Open each controller: the OpenClaw panel must remain visible, with its existing page selection. The right-aligned menu shows less/more buttons, slider, **×**, and audio-only mute; both main sun/speaker launchers are hidden. Check that audio is not blank. Press **×** to restore the launchers.
 - Repeatedly open and close each controller with **×**. Change Settings while expanded: hiding the active controller must restore the main row. Disabling Volume also hides mute.
 - Toggle each Touch Bar controller in **Settings…** and confirm it appears/disappears immediately and the choice persists after relaunch.
 - Confirm dimmer/brighter and quieter/louder buttons change values by 5% per tap, sliders adjust continuously across their full range, and both input methods stay synchronized. Check external hardware-key changes, unavailable devices, bounds, and the red muted state. Brightness affects the supported built-in display; audio affects the selected output.

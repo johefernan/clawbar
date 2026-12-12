@@ -81,11 +81,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     // Native popovers do not reliably open from the private system-modal bar.
     // Keep that bar installed and insert/remove only the selected controller.
     private func updateControlsLayout() {
-        let ids: [NSTouchBarItem.Identifier]
-        switch expandedControl {
-        case .brightness: ids = [.flexibleSpace, Self.brightnessLevelsID, .flexibleSpace]
-        case .audio: ids = [.flexibleSpace, Self.audioLevelsID, .flexibleSpace]
-        case nil: ids = Self.defaultItemIdentifiers(showBrightness: showsBrightness, showVolume: showsVolume)
+        var ids = Self.defaultItemIdentifiers(showBrightness: showsBrightness, showVolume: showsVolume)
+        if let expandedControl {
+            // Preserve the OpenClaw panel and its item identities. Only replace
+            // the two launcher buttons with the selected right-aligned menu.
+            ids.removeAll { $0 == Self.brightnessID || $0 == Self.volumeID }
+            ids.append(expandedControl == .brightness ? Self.brightnessLevelsID : Self.audioLevelsID)
         }
         bar?.defaultItemIdentifiers = ids
         for (button, title, expanded) in [(brightnessLauncher, "brightness", expandedControl == .brightness),

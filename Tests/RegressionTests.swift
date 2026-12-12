@@ -79,7 +79,10 @@ struct RegressionTests {
             ] {
                 guard let launcher = (liveBar.item(forIdentifier: launcherID) as? NSCustomTouchBarItem)?.view as? NSButton else { fatalError("missing launcher") }
                 tap(launcher)
-                expect(liveBar.defaultItemIdentifiers == [.flexibleSpace, contentID, .flexibleSpace], "expanded row contains only the selected menu, not launchers or status")
+                let panelIDs = TouchBarPresenter.defaultItemIdentifiers(showBrightness: false, showVolume: false)
+                expect(liveBar.defaultItemIdentifiers == panelIDs + [.flexibleSpace, contentID], "expanded menu stays right-aligned beside the complete OpenClaw panel")
+                expect(!liveBar.defaultItemIdentifiers.contains(brightnessID) && !liveBar.defaultItemIdentifiers.contains(volumeID), "both launcher buttons are hidden while expanded")
+                expect(liveBar.item(forIdentifier: statusID) === statusItem && liveBar.item(forIdentifier: infoID) === infoItem, "expansion preserves the existing OpenClaw status/page views")
                 let content = liveBar.item(forIdentifier: contentID) as? NSCustomTouchBarItem
                 guard let stack = content?.view as? NSStackView else { fatalError("missing control stack") }
                 let sliders = stack.arrangedSubviews.compactMap { $0 as? NSSlider }

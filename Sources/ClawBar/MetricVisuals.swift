@@ -36,6 +36,20 @@ enum MetricVisuals {
         return title == "Context" ? .systemBlue : .systemGreen
     }
 
+    /// Menu-only palette: dark ink in Aqua, bright accents in Dark Aqua.
+    /// Touch Bar meters retain their original black-background palette.
+    static func menuAccentColor(title: String, percent: Double? = nil) -> NSColor {
+        let accent = accentColor(title: title, percent: percent)
+        let light: NSColor
+        if accent == .systemGreen { light = NSColor(srgbRed: 0.0, green: 0.38, blue: 0.12, alpha: 1) }
+        else if accent == .systemOrange { light = NSColor(srgbRed: 0.55, green: 0.25, blue: 0.0, alpha: 1) }
+        else if accent == .systemRed { light = NSColor(srgbRed: 0.70, green: 0.08, blue: 0.08, alpha: 1) }
+        else { light = NSColor(srgbRed: 0.05, green: 0.30, blue: 0.60, alpha: 1) }
+        return NSColor(name: nil, dynamicProvider: { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? accent : light
+        })
+    }
+
     static func symbolImage(for label: String, color: NSColor, pointSize: CGFloat = 13) -> NSImage? {
         guard let image = NSImage(systemSymbolName: symbolName(for: label), accessibilityDescription: label) else { return nil }
         let size = NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)

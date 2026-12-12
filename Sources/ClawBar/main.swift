@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let showBrightnessKey = "showTouchBarBrightnessControl"
     private static let showVolumeKey = "showTouchBarVolumeControl"
 
@@ -64,13 +64,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             button.toolTip = "ClawBar · OpenClaw Gateway"
         }
         let menu = NSMenu()
-        let status = NSMenuItem(title: gatewayText, action: nil, keyEquivalent: "")
+        menu.delegate = self
+        let status = NSMenuItem(title: gatewayText, action: #selector(informationalMenuItem), keyEquivalent: "")
         status.tag = 10
         menu.addItem(status)
         menu.addItem(.separator())
-        let detailsHeader = NSMenuItem(title: "OpenClaw Status", action: nil, keyEquivalent: "")
+        let detailsHeader = NSMenuItem(title: "OpenClaw Status", action: #selector(informationalMenuItem), keyEquivalent: "")
         detailsHeader.tag = 19
-        detailsHeader.isEnabled = false
+        detailsHeader.isEnabled = true
         menu.addItem(detailsHeader)
         menu.addItem(NSMenuItem(title: "Host Metrics", action: #selector(showHostOnlyMenu), keyEquivalent: "h"))
         menu.addItem(NSMenuItem(title: "Refresh Status", action: #selector(refreshMenu), keyEquivalent: "r"))
@@ -106,13 +107,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for item in menu.items where item.tag >= 20 { menu.removeItem(item) }
             let lines = showingStatusDetails ? remoteDetails : hostOnlyPages
             for (index, line) in (lines.isEmpty ? [gatewayText] : lines).enumerated() {
-                let item = NSMenuItem(title: line, action: nil, keyEquivalent: "")
+                let item = NSMenuItem(title: line, action: #selector(informationalMenuItem), keyEquivalent: "")
+                item.target = self
                 item.tag = 20 + index
-                item.isEnabled = false
+                item.isEnabled = true
                 let meters = showingStatusDetails ? statusMeters : hostMeters
                 let meter = meters.first(where: { line.hasPrefix($0.title + ":") || line.hasPrefix($0.title + " ") })
                 let iconTitle = meter?.title ?? line
-                let accent = MetricVisuals.accentColor(title: iconTitle, percent: meter?.percent)
+                let accent = MetricVisuals.menuAccentColor(title: iconTitle, percent: meter?.percent)
                 item.image = MetricVisuals.symbolImage(for: iconTitle, color: accent, pointSize: 14)
 
                 let title = NSMutableAttributedString(string: line, attributes: [
@@ -141,6 +143,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
+
+    // Information is readable, not disabled/dimmed; selecting it has no side effects.
+    @objc private func informationalMenuItem() {}
+
+    func menuWillOpen(_ menu: NSMenu) { render() }
 
     @objc private func refreshMenu() { showStatus() }
 

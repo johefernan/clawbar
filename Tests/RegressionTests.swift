@@ -56,6 +56,24 @@ struct RegressionTests {
             expect(image != nil, "\(label) must map to an available SF Symbol")
         }
         _ = NSApplication.shared
+        func luminance(_ color: NSColor) -> Double {
+            let rgb = color.usingColorSpace(.sRGB)!
+            func linear(_ value: CGFloat) -> Double {
+                let c = Double(value)
+                return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(rgb.redComponent) + 0.7152 * linear(rgb.greenComponent) + 0.0722 * linear(rgb.blueComponent)
+        }
+        for (title, percent) in [("CPU", 10.0), ("Host Disk", 75.0), ("RAM", 90.0), ("Context", 20.0)] {
+            let color = MetricVisuals.menuAccentColor(title: title, percent: percent)
+            var lightLuminance = 0.0
+            var darkLuminance = 0.0
+            NSAppearance(named: .aqua)!.performAsCurrentDrawingAppearance { lightLuminance = luminance(color) }
+            NSAppearance(named: .darkAqua)!.performAsCurrentDrawingAppearance { darkLuminance = luminance(color) }
+            expect(lightLuminance < darkLuminance, "menu accents adapt to light/dark appearance")
+            let lightBackground = luminance(NSColor(srgbRed: 0.86, green: 0.86, blue: 0.86, alpha: 1))
+            expect((lightBackground + 0.05) / (lightLuminance + 0.05) >= 4.5, "menu accent has readable contrast on light menu background")
+        }
         let presenter = TouchBarPresenter()
         let liveBar = presenter.makeTouchBar()
         let statusID = NSTouchBarItem.Identifier("com.johefernan.clawbar.status")

@@ -3,12 +3,20 @@ import Foundation
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private static let showBrightnessKey = "showTouchBarBrightnessControl"
+    private static let showVolumeKey = "showTouchBarVolumeControl"
+    private static let showMuteKey = "showTouchBarMuteControl"
+
     private var statusItem: NSStatusItem?
     private let touchBar = TouchBarPresenter()
     private let gateway = GatewayClient()
     private var settingsWindow: NSWindow?
+    private var touchBarSettingsWindow: NSWindow?
     private var urlField: NSTextField?
     private var tokenField: NSSecureTextField?
+    private var brightnessCheckbox: NSButton?
+    private var volumeCheckbox: NSButton?
+    private var muteCheckbox: NSButton?
     private var refreshing = false
     private var refreshRequested = false
     private var lastUpdated: Date?
@@ -26,9 +34,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var showingHostOnly = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UserDefaults.standard.register(defaults: [
+            Self.showBrightnessKey: true,
+            Self.showVolumeKey: true,
+            Self.showMuteKey: true
+        ])
         setupMenu()
         touchBar.onStatus = { [weak self] in self?.showStatus() }
         touchBar.onHost = { [weak self] in self?.showHostOnly() }
+        touchBar.configureControls(
+            showBrightness: UserDefaults.standard.bool(forKey: Self.showBrightnessKey),
+            showVolume: UserDefaults.standard.bool(forKey: Self.showVolumeKey),
+            showMute: UserDefaults.standard.bool(forKey: Self.showMuteKey)
+        )
         _ = touchBar.install()
         render()
         refreshGateway()
@@ -59,6 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(detailsHeader)
         menu.addItem(NSMenuItem(title: "Host Metrics", action: #selector(showHostOnlyMenu), keyEquivalent: "h"))
         menu.addItem(NSMenuItem(title: "Refresh Status", action: #selector(refreshMenu), keyEquivalent: "r"))
+        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(showTouchBarSettings), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Configure Gateway…", action: #selector(showSettings), keyEquivalent: ","))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit ClawBar", action: #selector(quit), keyEquivalent: "q"))
@@ -129,6 +148,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func refreshMenu() { showStatus() }
 
     @objc private func showHostOnlyMenu() { showHostOnly() }
+
+    @objc private func showTouchBarSettings() {
+        if let touchBarSettingsWindow {
+            touchBarSettingsWindow.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 360, height: 190),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.title = "Settings"
+
+        let heading = NSTextField(labelWithString: "Touch Bar controls")
+        heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
+        let brightness = NSButton(checkboxWithTitle: "Brightness slider", target: self, action: #selector(touchBarControlsChanged))
+        let volume = NSButton(checkboxWithTitle: "Volume slider", target: self, action: #selector(touchBarControlsChanged))
+        let mute = NSButton(checkboxWithTitle: "Mute button (far right)", target: self, action: #selector(touchBarControlsChanged))
+        brightness.state = UserDefaults.standard.bool(forKey: Self.showBrightnessKey) ? .on : .off
+        volume.state = UserDefaults.standard.bool(forKey: Self.showVolumeKey) ? .on : .off
+        mute.state = UserDefaults.standard.bool(forKey: Self.showMuteKey) ? .on : .off
+        let note = NSTextField(wrappingLabelWithString: "Changes apply immediately. Brightness is available for supported built-in displays; volume and mute depend on the selected audio output.")
+        note.textColor = .secondaryLabelColor
+
+        let stack = NSStackView(views: [heading, brightness, volume, mute, note])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 8
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let content = NSView()
+        content.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 18),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -18),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -16)
+        ])
+        window.contentView = content
+        brightnessCheckbox = brightness
+        volumeCheckbox = volume
+        muteCheckbox = mute
+        touchBarSettingsWindow = window
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func touchBarControlsChanged() {
+        let showBrightness = brightnessCheckbox?.state == .on
+        let showVolume = volumeCheckbox?.state == .on
+        let showMute = muteCheckbox?.state == .on
+        UserDefaults.standard.set(showBrightness, forKey: Self.showBrightnessKey)
+        UserDefaults.standard.set(showVolume, forKey: Self.showVolumeKey)
+        UserDefaults.standard.set(showMute, forKey: Self.showMuteKey)
+        touchBar.configureControls(showBrightness: showBrightness, showVolume: showVolume, showMute: showMute)
+    }
 
     private func showStatus() {
         showingStatusDetails = true

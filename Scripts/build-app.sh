@@ -12,7 +12,7 @@ command -v swiftc >/dev/null || { echo "Install Xcode Command Line Tools first (
 mkdir -p "$APP/Contents/MacOS"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 swiftc -O -target x86_64-apple-macosx13.0 \
-  -framework AppKit -framework Security -framework CryptoKit \
+  -framework AppKit -framework Security -framework CryptoKit -framework CoreAudio -framework CoreGraphics \
   "$ROOT"/Sources/ClawBar/*.swift \
   -o "$APP/Contents/MacOS/ClawBar"
 codesign --force --deep --sign - "$APP"

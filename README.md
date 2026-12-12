@@ -9,12 +9,13 @@ An open-source macOS Touch Bar and menu-bar companion for OpenClaw. ClawBar is i
 - Gateway-host CPU/RAM/disk usage via read-only `system.info`; concise Status with RAM, Host Disk, uptime, and available session details.
 - Additional OpenClaw runtime and session context from the Gateway `status` RPC.
 - A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars and native per-metric SF Symbols; matching host-only and refresh choices are available in the menu-bar menu.
+- Optional Touch Bar brightness and output-volume sliders, plus a mute button at the far right. The menu-bar **Settings…** window toggles each control immediately and remembers the choices.
 - A custom monochrome claw mark for the menu-bar button, rendered as a template image so macOS adapts it to light and dark appearances.
 - Intel build targeting the 2019 MacBook Pro 16-inch (`MacBookPro16,1`); latest-change validation remains a release step.
 
 ## Security and scope
 
-- Read-only: ClawBar will not start, stop, steer, modify OpenClaw sessions, or change Gateway configuration.
+- OpenClaw access is read-only: ClawBar will not start, stop, or steer sessions, or change Gateway configuration. The optional Touch Bar controls change local display brightness and system output volume/mute.
 - Connect through OpenClaw's documented Gateway protocol using a persistent Ed25519 device identity; request only operator.read. Device private key, shared Gateway token, and issued device token are stored in macOS Keychain.
 - Never commit Gateway tokens, private keys, or machine-specific configuration.
 - Host metrics are fetched from the OpenClaw Gateway host over its authenticated WebSocket; ClawBar does not present MacBook resource metrics as Gateway metrics. Fields not supplied by the Gateway are omitted.
@@ -29,7 +30,7 @@ ClawBar has been **compiled and tested on the target Intel MacBook Pro with a To
 
 **Status** shows concise Gateway-host metrics and available runtime/session details; **Host** switches to Gateway-host CPU, RAM, and disk meters. Up/down buttons page the current view. Metrics with known percentages use colored bars; unavailable percentages remain text rather than implying zero usage. Full numeric details are available in the menu. Session details follow the Gateway's most recent session, which may not be the conversation currently open in another client.
 
-Persistent Touch Bar presentation uses the **unsupported private DFRFoundation API** and may behave differently across macOS releases. ClawBar is source-built and is not notarized or intended for Mac App Store distribution.
+Persistent Touch Bar presentation uses the **unsupported private DFRFoundation API**; built-in display brightness uses the private DisplayServices API. Both may behave differently across macOS releases. ClawBar is source-built and is not notarized or intended for Mac App Store distribution.
 
 ## Build and test
 
@@ -80,7 +81,9 @@ Manual checks before a release:
 
 - Save Settings, reopen it, use the red close button, and reopen again; ClawBar should remain running.
 - Save a different endpoint while a refresh is active; old data must not replace the new endpoint view.
-- Check dark/light menu appearance and single-row meters and visible page counters on the real Touch Bar.
+- Check dark/light menu appearance, single-row meters, visible page counters, and brightness/volume/mute controls on the real Touch Bar.
+- Toggle each Touch Bar controller in **Settings…** and confirm it appears/disappears immediately and the choice persists after relaunch.
+- Confirm brightness changes the built-in display, volume changes the selected output, and the far-right mute button toggles mute state.
 - Verify missing/denied Keychain access does not repeatedly prompt on timer refreshes.
 - Stop or stall the Gateway and confirm the UI eventually reports failure and can refresh again.
 

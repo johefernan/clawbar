@@ -30,6 +30,16 @@ struct RegressionTests {
         let bar = GatewayMeter(title: "Context", detail: "Context 44k/272k", percent: 16)
         let pages = GatewayClient.statusTouchBarPages(details: ["Context: 44k/272k", "Model: example"], meters: [bar])
         expect(pages == [bar.detail, "Model: example"], "meter/detail alignment and deduplication")
+        let allControls = TouchBarPresenter.defaultItemIdentifiers(showBrightness: true, showVolume: true, showMute: true).map { $0.rawValue }
+        expect(Array(allControls.suffix(3)) == [
+            "com.johefernan.clawbar.brightness",
+            "com.johefernan.clawbar.volume",
+            "com.johefernan.clawbar.mute"
+        ], "brightness, volume, and mute controls follow the status items with mute at the far right")
+        let muteOnly = TouchBarPresenter.defaultItemIdentifiers(showBrightness: false, showVolume: false, showMute: true).map { $0.rawValue }
+        expect(muteOnly.last == "com.johefernan.clawbar.mute", "mute remains the rightmost item when other controls are hidden")
+        let noOptionalControls = TouchBarPresenter.defaultItemIdentifiers(showBrightness: false, showVolume: false, showMute: false).map { $0.rawValue }
+        expect(!noOptionalControls.contains("com.johefernan.clawbar.brightness") && !noOptionalControls.contains("com.johefernan.clawbar.volume") && !noOptionalControls.contains("com.johefernan.clawbar.mute"), "settings can hide every optional controller")
         for address in ["wss://gateway.example.com", "ws://localhost:18789", "ws://127.0.0.1:18789", "ws://[::1]:18789"] {
             try GatewayClient.validate(URL(string: address)!)
             checks += 1

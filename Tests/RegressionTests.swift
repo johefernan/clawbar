@@ -88,7 +88,11 @@ struct RegressionTests {
                 expect(sliders.first?.minValue == 0 && sliders.first?.maxValue == 1 && sliders.first?.isContinuous == true, "continuous full-range slider")
                 expect(sliders.first?.action == NSSelectorFromString(sliderAction), "matching slider action")
                 expect(stack.constraints.contains { $0.firstAttribute == .width && $0.constant >= 200 }, "menu has an explicit visible width")
-                expect(buttons.prefix(2).allSatisfy { $0.image != nil && ($0.toolTip?.contains("5%") ?? false) }, "5% icon buttons")
+                for button in buttons.prefix(2) {
+                    expect(button.title.isEmpty, "level button title must be empty, got: " + button.title)
+                    expect(button.image != nil, "level button must have an icon")
+                    expect(button.toolTip?.contains("5%") == true, "5% step label, got: " + (button.toolTip ?? "nil"))
+                }
                 if expectedButtons == 4 { expect(buttons[2].action == NSSelectorFromString("toggleMute"), "audio contains mute") }
                 guard let close = buttons.last else { fatalError("missing close button") }
                 expect(close.action == NSSelectorFromString("collapseControls") && close.isEnabled, "x remains enabled even without supported hardware")

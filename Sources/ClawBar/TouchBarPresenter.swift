@@ -373,7 +373,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         stack.spacing = 3
         stack.translatesAutoresizingMaskIntoConstraints = false
 
-        let stepPercent = Int(Self.adjustmentStep * 100)
+        let stepPercent = Int((Self.adjustmentStep * 100).rounded())
         let decreaseDescription = "Decrease " + title.lowercased() + " by " + String(stepPercent) + "%"
         let increaseDescription = "Increase " + title.lowercased() + " by " + String(stepPercent) + "%"
 
@@ -423,6 +423,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     private func levelButton(symbol: String, description: String, color: NSColor, action: Selector, enabled: Bool) -> NSButton {
         let button = NSButton(image: symbolImage(symbol, description: description), target: self, action: action)
+        button.title = ""
         button.isBordered = false
         button.contentTintColor = color
         button.imagePosition = .imageOnly

@@ -22,8 +22,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private weak var pageView: TouchBarPageView?
     private weak var previousButton: NSButton?
     private weak var nextButton: NSButton?
-    private weak var brightnessSlider: NSSlider?
-    private weak var volumeSlider: NSSlider?
+    private weak var brightnessMinusButton: NSButton?
+    private weak var brightnessPlusButton: NSButton?
+    private weak var brightnessValueLabel: NSTextField?
+    private weak var volumeMinusButton: NSButton?
+    private weak var volumePlusButton: NSButton?
+    private weak var volumeValueLabel: NSTextField?
     private weak var muteButton: NSButton?
     private var controlsTimer: Timer?
     private var meters: [GatewayMeter] = []
@@ -81,8 +85,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         pageView = nil
         previousButton = nil
         nextButton = nil
-        brightnessSlider = nil
-        volumeSlider = nil
+        brightnessMinusButton = nil
+        brightnessPlusButton = nil
+        brightnessValueLabel = nil
+        volumeMinusButton = nil
+        volumePlusButton = nil
+        volumeValueLabel = nil
         muteButton = nil
     }
 
@@ -104,8 +112,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         pageView = nil
         previousButton = nil
         nextButton = nil
-        brightnessSlider = nil
-        volumeSlider = nil
+        brightnessMinusButton = nil
+        brightnessPlusButton = nil
+        brightnessValueLabel = nil
+        volumeMinusButton = nil
+        volumePlusButton = nil
+        volumeValueLabel = nil
         muteButton = nil
     }
 
@@ -145,13 +157,31 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         onHost?()
     }
 
-    @objc private func brightnessChanged(_ sender: NSSlider) {
-        _ = SystemControls.setDisplayBrightness(Float(sender.doubleValue / 100))
+    @objc private func decreaseBrightness() {
+        adjustBrightness(by: -0.01)
+    }
+
+    @objc private func increaseBrightness() {
+        adjustBrightness(by: 0.01)
+    }
+
+    private func adjustBrightness(by delta: Float) {
+        guard let value = SystemControls.displayBrightness() else { return }
+        _ = SystemControls.setDisplayBrightness(value + delta)
         refreshSystemControls()
     }
 
-    @objc private func volumeChanged(_ sender: NSSlider) {
-        _ = SystemControls.setOutputVolume(Float(sender.doubleValue / 100))
+    @objc private func decreaseVolume() {
+        adjustVolume(by: -0.01)
+    }
+
+    @objc private func increaseVolume() {
+        adjustVolume(by: 0.01)
+    }
+
+    private func adjustVolume(by delta: Float) {
+        guard let value = SystemControls.outputVolume() else { return }
+        _ = SystemControls.setOutputVolume(value + delta)
         refreshSystemControls()
     }
 
@@ -163,16 +193,22 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     private func refreshSystemControls() {
         if let value = SystemControls.displayBrightness() {
-            brightnessSlider?.doubleValue = Double(value * 100)
-            brightnessSlider?.isEnabled = true
+            brightnessValueLabel?.stringValue = Self.percentText(value)
+            brightnessMinusButton?.isEnabled = value > 0
+            brightnessPlusButton?.isEnabled = value < 1
         } else {
-            brightnessSlider?.isEnabled = false
+            brightnessValueLabel?.stringValue = "—"
+            brightnessMinusButton?.isEnabled = false
+            brightnessPlusButton?.isEnabled = false
         }
         if let value = SystemControls.outputVolume() {
-            volumeSlider?.doubleValue = Double(value * 100)
-            volumeSlider?.isEnabled = true
+            volumeValueLabel?.stringValue = Self.percentText(value)
+            volumeMinusButton?.isEnabled = value > 0
+            volumePlusButton?.isEnabled = value < 1
         } else {
-            volumeSlider?.isEnabled = false
+            volumeValueLabel?.stringValue = "—"
+            volumeMinusButton?.isEnabled = false
+            volumePlusButton?.isEnabled = false
         }
         if let isMuted = SystemControls.outputMuted() {
             muteButton?.image = symbolImage(isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", description: isMuted ? "Unmute audio" : "Mute audio")
@@ -217,20 +253,22 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         case Self.statusID:
             return button(identifier: identifier, title: "Status", action: #selector(showStatus))
         case Self.brightnessID:
-            return sliderItem(
+            return stepperItem(
                 identifier: identifier,
                 title: "Brightness",
                 symbol: "sun.max.fill",
                 value: SystemControls.displayBrightness(),
-                action: #selector(brightnessChanged(_:))
+                decreaseAction: #selector(decreaseBrightness),
+                increaseAction: #selector(increaseBrightness)
             )
         case Self.volumeID:
-            return sliderItem(
+            return stepperItem(
                 identifier: identifier,
                 title: "Volume",
                 symbol: "speaker.wave.2.fill",
                 value: SystemControls.outputVolume(),
-                action: #selector(volumeChanged(_:))
+                decreaseAction: #selector(decreaseVolume),
+                increaseAction: #selector(increaseVolume)
             )
         case Self.muteID:
             let item = NSCustomTouchBarItem(identifier: identifier)
@@ -254,12 +292,19 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         }
     }
 
-    private func sliderItem(identifier: NSTouchBarItem.Identifier, title: String, symbol: String, value: Float?, action: Selector) -> NSTouchBarItem {
+    private func stepperItem(
+        identifier: NSTouchBarItem.Identifier,
+        title: String,
+        symbol: String,
+        value: Float?,
+        decreaseAction: Selector,
+        increaseAction: Selector
+    ) -> NSTouchBarItem {
         let item = NSCustomTouchBarItem(identifier: identifier)
         let stack = NSStackView()
         stack.orientation = .horizontal
         stack.alignment = .centerY
-        stack.spacing = 5
+        stack.spacing = 3
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let imageView = NSImageView(image: symbolImage(symbol, description: title))
@@ -270,20 +315,47 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             imageView.heightAnchor.constraint(equalToConstant: 15)
         ])
 
-        let slider = NSSlider(value: Double((value ?? 0) * 100), minValue: 0, maxValue: 100, target: self, action: action)
-        slider.isContinuous = true
-        slider.isEnabled = value != nil
-        slider.toolTip = title
-        slider.setAccessibilityLabel(title)
-        slider.widthAnchor.constraint(equalToConstant: 88).isActive = true
+        let decrease = NSButton(title: "−", target: self, action: decreaseAction)
+        let decreaseDescription = "Decrease " + title.lowercased() + " by 1%"
+        decrease.toolTip = decreaseDescription
+        decrease.setAccessibilityLabel(decreaseDescription)
+        decrease.isEnabled = value.map { $0 > 0 } ?? false
+        decrease.widthAnchor.constraint(equalToConstant: 22).isActive = true
+
+        let valueLabel = NSTextField(labelWithString: value.map { Self.percentText($0) } ?? "—")
+        valueLabel.alignment = .center
+        valueLabel.font = .systemFont(ofSize: 10, weight: .medium)
+        valueLabel.textColor = NSColor(white: 0.92, alpha: 1)
+        valueLabel.widthAnchor.constraint(equalToConstant: 30).isActive = true
+
+        let increase = NSButton(title: "+", target: self, action: increaseAction)
+        let increaseDescription = "Increase " + title.lowercased() + " by 1%"
+        increase.toolTip = increaseDescription
+        increase.setAccessibilityLabel(increaseDescription)
+        increase.isEnabled = value.map { $0 < 1 } ?? false
+        increase.widthAnchor.constraint(equalToConstant: 22).isActive = true
+
         stack.addArrangedSubview(imageView)
-        stack.addArrangedSubview(slider)
-        stack.widthAnchor.constraint(equalToConstant: 110).isActive = true
+        stack.addArrangedSubview(decrease)
+        stack.addArrangedSubview(valueLabel)
+        stack.addArrangedSubview(increase)
+        stack.widthAnchor.constraint(equalToConstant: 104).isActive = true
         stack.heightAnchor.constraint(equalToConstant: 30).isActive = true
         item.view = stack
-        if identifier == Self.brightnessID { brightnessSlider = slider }
-        if identifier == Self.volumeID { volumeSlider = slider }
+        if identifier == Self.brightnessID {
+            brightnessMinusButton = decrease
+            brightnessPlusButton = increase
+            brightnessValueLabel = valueLabel
+        } else if identifier == Self.volumeID {
+            volumeMinusButton = decrease
+            volumePlusButton = increase
+            volumeValueLabel = valueLabel
+        }
         return item
+    }
+
+    private static func percentText(_ value: Float) -> String {
+        String(Int((value * 100).rounded())) + "%"
     }
 
     private func symbolImage(_ name: String, description: String) -> NSImage {

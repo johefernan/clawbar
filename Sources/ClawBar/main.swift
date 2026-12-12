@@ -167,9 +167,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let heading = NSTextField(labelWithString: "Touch Bar controls")
         heading.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        let brightness = NSButton(checkboxWithTitle: "Brightness slider", target: self, action: #selector(touchBarControlsChanged))
-        let volume = NSButton(checkboxWithTitle: "Volume slider", target: self, action: #selector(touchBarControlsChanged))
-        let mute = NSButton(checkboxWithTitle: "Mute button (far right)", target: self, action: #selector(touchBarControlsChanged))
+        let brightness = NSButton(checkboxWithTitle: "Brightness", target: self, action: #selector(touchBarControlsChanged))
+        let volume = NSButton(checkboxWithTitle: "Volume", target: self, action: #selector(touchBarControlsChanged))
+        let mute = NSButton(checkboxWithTitle: "Mute", target: self, action: #selector(touchBarControlsChanged))
         brightness.state = UserDefaults.standard.bool(forKey: Self.showBrightnessKey) ? .on : .off
         volume.state = UserDefaults.standard.bool(forKey: Self.showVolumeKey) ? .on : .off
         mute.state = UserDefaults.standard.bool(forKey: Self.showMuteKey) ? .on : .off

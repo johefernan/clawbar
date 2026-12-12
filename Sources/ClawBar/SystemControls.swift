@@ -2,7 +2,7 @@ import CoreAudio
 import CoreGraphics
 import Darwin
 
-/// Local Mac controls used by the optional Touch Bar sliders and mute button.
+/// Local Mac controls used by the optional Touch Bar steppers and mute button.
 /// Brightness uses Apple's private DisplayServices API because macOS has no
 /// public API for changing the built-in display's brightness.
 enum SystemControls {

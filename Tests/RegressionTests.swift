@@ -72,6 +72,28 @@ struct RegressionTests {
         func tap(_ button: NSButton) {
             expect(button.sendAction(button.action, to: button.target), "launcher action is delivered")
         }
+        var navigation = ""
+        let overviewPages = (1...6).map { "Overview item \($0)" }
+        presenter.onOverview = { navigation = "overview"; presenter.update(overviewPages) }
+        presenter.onStatus = { navigation = "status"; presenter.update(["Status detail"]) }
+        presenter.onHost = { navigation = "host"; presenter.update(["Host detail"]) }
+        let logoID = NSTouchBarItem.Identifier("com.johefernan.clawbar.logo")
+        let hostID = NSTouchBarItem.Identifier("com.johefernan.clawbar.host")
+        let nextID = NSTouchBarItem.Identifier("com.johefernan.clawbar.next")
+        for sourceID in [statusID, hostID] {
+            guard let source = (liveBar.item(forIdentifier: sourceID) as? NSCustomTouchBarItem)?.view as? NSButton,
+                  let logo = (liveBar.item(forIdentifier: logoID) as? NSCustomTouchBarItem)?.view as? NSButton,
+                  let next = (liveBar.item(forIdentifier: nextID) as? NSCustomTouchBarItem)?.view as? NSButton,
+                  let page = (infoItem as? NSCustomTouchBarItem)?.view as? TouchBarPageView else { fatalError("missing navigation items") }
+            tap(source)
+            expect(navigation == (sourceID == statusID ? "status" : "host"), "Status and Host retain their own navigation")
+            tap(logo)
+            expect(navigation == "overview" && page.counterText == "1/6", "ClawBar returns to the six-item overview from Status or Host")
+            for _ in 0..<5 { tap(next) }
+            expect(page.counterText == "6/6", "all overview items remain reachable")
+            tap(logo)
+            expect(page.counterText == "1/6", "ClawBar resets overview to its first page")
+        }
         for _ in 0..<10 {
             for (launcherID, contentID, expectedButtons, sliderAction) in [
                 (brightnessID, brightnessLevelsID, 3, "brightnessChanged:"),

@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Self.showVolumeKey: true
         ])
         setupMenu()
+        touchBar.onOverview = { [weak self] in self?.showOverview() }
         touchBar.onStatus = { [weak self] in self?.showStatus() }
         touchBar.onHost = { [weak self] in self?.showHostOnly() }
         touchBar.configureControls(
@@ -201,6 +202,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showBrightness: showBrightness,
             showVolume: showVolume
         )
+    }
+
+    private func showOverview() {
+        showingStatusDetails = false
+        showingHostOnly = false
+        render()
+        refreshGateway()
     }
 
     private func showStatus() {

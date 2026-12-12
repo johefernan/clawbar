@@ -39,13 +39,14 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private var expandedControl: ExpandedControl?
     private weak var brightnessLauncher: NSButton?
     private weak var audioLauncher: NSButton?
+    var onOverview: (() -> Void)?
     var onStatus: (() -> Void)?
     var onHost: (() -> Void)?
 
     func install() -> Bool {
         guard PrivateTouchBar.available else { return false }
         let item = NSCustomTouchBarItem(identifier: NSTouchBarItem.Identifier(Self.trayID))
-        item.view = NSButton(title: "ClawBar", target: self, action: #selector(showStatus))
+        item.view = NSButton(title: "ClawBar", target: self, action: #selector(showOverview))
         trayItem = item
         PrivateTouchBar.addTrayItem(item)
         makeTouchBar()
@@ -193,6 +194,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         renderCurrentPage()
     }
 
+    @objc private func showOverview() {
+        pageIndex = 0
+        renderCurrentPage()
+        onOverview?()
+    }
+
     @objc private func showStatus() {
         pageIndex = 0
         renderCurrentPage()
@@ -288,10 +295,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         switch identifier {
         case Self.logoID:
             let item = NSCustomTouchBarItem(identifier: identifier)
-            let button = NSButton(image: ClawBarIcon.image(), target: self, action: #selector(showStatus))
+            let button = NSButton(image: ClawBarIcon.image(), target: self, action: #selector(showOverview))
             button.isBordered = false
             button.imagePosition = .imageOnly
-            button.toolTip = "ClawBar · OpenClaw Gateway"
+            button.toolTip = "ClawBar · Overview"
+            button.setAccessibilityLabel("Show ClawBar overview")
             item.view = button
             return item
         case Self.textID:

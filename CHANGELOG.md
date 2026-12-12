@@ -12,6 +12,8 @@ Notable changes to ClawBar are documented here.
 
 ### Changed
 
+- The ClawBar Touch Bar button returns to the startup overview instead of duplicating Status; Status and Host keep their dedicated views.
+
 - Replaced the shared gear expander with individual brightness/audio toggles; tapping again collapses, and switching closes the previous controller to keep the row compact. Menus start collapsed.
 - Settings now contains only **Brightness** and **Volume** visibility choices. Volume includes mute; the old independent mute preference is no longer used.
 - Removed numeric percentage readouts and textual minus/plus buttons in favor of sun and speaker icons.

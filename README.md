@@ -11,7 +11,7 @@ See [CHANGELOG.md](CHANGELOG.md) for recent changes.
 - Gateway-host CPU/RAM/disk usage via read-only `system.info`; concise Status with RAM, Host Disk, uptime, and available session details.
 - Additional OpenClaw runtime and session context from the Gateway `status` RPC.
 - A paged Touch Bar summary with **Status** for full session/runtime details and **Host** to leave Status and show only Gateway-host CPU, RAM, and disk usage with colored progress bars and native per-metric SF Symbols; matching host-only and refresh choices are available in the menu-bar menu.
-- Optional Touch Bar brightness and output-volume controls with 1% minus/plus steps and a current percentage display, plus a mute button at the far right. The menu-bar **Settings…** window toggles each control immediately and remembers the choices.
+- Optional Touch Bar brightness and output-volume controls with 5% minus/plus steps and a current percentage display, plus a mute button at the far right. The menu-bar **Settings…** window toggles each control immediately and remembers the choices.
 - A custom monochrome claw mark for the menu-bar button, rendered as a template image so macOS adapts it to light and dark appearances.
 - Intel build targeting the 2019 MacBook Pro 16-inch (`MacBookPro16,1`); latest-change validation remains a release step.
 
@@ -85,7 +85,7 @@ Manual checks before a release:
 - Save a different endpoint while a refresh is active; old data must not replace the new endpoint view.
 - Check dark/light menu appearance, single-row meters, visible page counters, and brightness/volume minus-plus controls and mute on the real Touch Bar.
 - Toggle each Touch Bar controller in **Settings…** and confirm it appears/disappears immediately and the choice persists after relaunch.
-- Confirm each brightness/volume tap changes the value by 1%, the percentage readout updates, brightness changes the built-in display, volume changes the selected output, and the far-right mute button toggles mute state.
+- Confirm each brightness/volume tap changes the value by 5%, the percentage readout updates, brightness changes the built-in display, volume changes the selected output, and the far-right mute button toggles mute state.
 - Verify missing/denied Keychain access does not repeatedly prompt on timer refreshes.
 - Stop or stall the Gateway and confirm the UI eventually reports failure and can refresh again.
 

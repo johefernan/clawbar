@@ -14,6 +14,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private static let brightnessID = NSTouchBarItem.Identifier("com.johefernan.clawbar.brightness")
     private static let volumeID = NSTouchBarItem.Identifier("com.johefernan.clawbar.volume")
     private static let muteID = NSTouchBarItem.Identifier("com.johefernan.clawbar.mute")
+    private static let adjustmentStep: Float = 0.05
 
     private var pages = ["ClawBar · starting"]
     private var pageIndex = 0
@@ -158,11 +159,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func decreaseBrightness() {
-        adjustBrightness(by: -0.01)
+        adjustBrightness(by: -Self.adjustmentStep)
     }
 
     @objc private func increaseBrightness() {
-        adjustBrightness(by: 0.01)
+        adjustBrightness(by: Self.adjustmentStep)
     }
 
     private func adjustBrightness(by delta: Float) {
@@ -172,11 +173,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     }
 
     @objc private func decreaseVolume() {
-        adjustVolume(by: -0.01)
+        adjustVolume(by: -Self.adjustmentStep)
     }
 
     @objc private func increaseVolume() {
-        adjustVolume(by: 0.01)
+        adjustVolume(by: Self.adjustmentStep)
     }
 
     private func adjustVolume(by delta: Float) {
@@ -316,7 +317,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         ])
 
         let decrease = NSButton(title: "−", target: self, action: decreaseAction)
-        let decreaseDescription = "Decrease " + title.lowercased() + " by 1%"
+        let stepPercent = Int(Self.adjustmentStep * 100)
+        let decreaseDescription = "Decrease " + title.lowercased() + " by " + String(stepPercent) + "%"
         decrease.toolTip = decreaseDescription
         decrease.setAccessibilityLabel(decreaseDescription)
         decrease.isEnabled = value.map { $0 > 0 } ?? false
@@ -329,7 +331,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         valueLabel.widthAnchor.constraint(equalToConstant: 30).isActive = true
 
         let increase = NSButton(title: "+", target: self, action: increaseAction)
-        let increaseDescription = "Increase " + title.lowercased() + " by 1%"
+        let increaseDescription = "Increase " + title.lowercased() + " by " + String(stepPercent) + "%"
         increase.toolTip = increaseDescription
         increase.setAccessibilityLabel(increaseDescription)
         increase.isEnabled = value.map { $0 < 1 } ?? false

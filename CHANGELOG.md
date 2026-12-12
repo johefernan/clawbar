@@ -6,7 +6,7 @@ Notable changes to ClawBar are documented here.
 
 ### Added
 
-- Optional Touch Bar brightness and output-volume controls with minus/plus buttons, 1% adjustments, and live percentage readouts.
+- Optional Touch Bar brightness and output-volume controls with minus/plus buttons, 5% adjustments, and live percentage readouts.
 - A far-right mute toggle and persistent Settings checkboxes to show or hide brightness, volume, and mute controls.
 
 ### Changed

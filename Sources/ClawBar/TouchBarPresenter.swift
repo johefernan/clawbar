@@ -35,6 +35,10 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private var meters: [GatewayMeter] = []
     private var showsBrightness = true
     private var showsVolume = true
+    private enum ExpandedControl { case brightness, audio }
+    private var expandedControl: ExpandedControl?
+    private weak var brightnessLauncher: NSButton?
+    private weak var audioLauncher: NSButton?
     var onStatus: (() -> Void)?
     var onHost: (() -> Void)?
 
@@ -56,13 +60,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
 
     func configureControls(showBrightness: Bool, showVolume: Bool) {
         guard showsBrightness != showBrightness || showsVolume != showVolume else { return }
-        // Close an active popover before removing its launcher in Settings.
-        if !showBrightness { (bar?.item(forIdentifier: Self.brightnessID) as? NSPopoverTouchBarItem)?.dismissPopover(nil) }
-        if !showVolume { (bar?.item(forIdentifier: Self.volumeID) as? NSPopoverTouchBarItem)?.dismissPopover(nil) }
+        if (!showBrightness && expandedControl == .brightness) || (!showVolume && expandedControl == .audio) {
+            expandedControl = nil
+        }
         showsBrightness = showBrightness
         showsVolume = showVolume
-        bar?.defaultItemIdentifiers = Self.defaultItemIdentifiers(showBrightness: showBrightness, showVolume: showVolume)
-        refreshSystemControls()
+        updateControlsLayout()
     }
 
     static func defaultItemIdentifiers(showBrightness: Bool, showVolume: Bool) -> [NSTouchBarItem.Identifier] {
@@ -75,6 +78,37 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         return identifiers
     }
 
+    // Native popovers do not reliably open from the private system-modal bar.
+    // Keep that bar installed and insert/remove only the selected controller.
+    private func updateControlsLayout() {
+        var ids = Self.defaultItemIdentifiers(showBrightness: showsBrightness, showVolume: showsVolume)
+        if expandedControl == .brightness, let index = ids.firstIndex(of: Self.brightnessID) {
+            ids.insert(Self.brightnessLevelsID, at: index + 1)
+        } else if expandedControl == .audio, let index = ids.firstIndex(of: Self.volumeID) {
+            ids.insert(Self.audioLevelsID, at: index + 1)
+        }
+        bar?.defaultItemIdentifiers = ids
+        for (button, title, expanded) in [(brightnessLauncher, "brightness", expandedControl == .brightness),
+                                           (audioLauncher, "audio", expandedControl == .audio)] {
+            let label = (expanded ? "Hide " : "Show ") + title + " controls"
+            button?.toolTip = label
+            button?.setAccessibilityLabel(label)
+        }
+        refreshSystemControls()
+    }
+
+    @objc private func toggleBrightnessControls() {
+        guard showsBrightness else { return }
+        expandedControl = expandedControl == .brightness ? nil : .brightness
+        updateControlsLayout()
+    }
+
+    @objc private func toggleAudioControls() {
+        guard showsVolume else { return }
+        expandedControl = expandedControl == .audio ? nil : .audio
+        updateControlsLayout()
+    }
+
     @discardableResult
     func makeTouchBar() -> NSTouchBar {
         let next = NSTouchBar()
@@ -84,6 +118,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             showVolume: showsVolume
         )
         bar = next
+        expandedControl = nil
         pageView = nil
         previousButton = nil
         nextButton = nil
@@ -94,6 +129,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         muteButton = nil
         brightnessSlider = nil
         volumeSlider = nil
+        brightnessLauncher = nil
+        audioLauncher = nil
         return next
     }
 
@@ -122,6 +159,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         muteButton = nil
         brightnessSlider = nil
         volumeSlider = nil
+        brightnessLauncher = nil
+        audioLauncher = nil
     }
 
     private func renderCurrentPage() {
@@ -270,9 +309,9 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         case Self.statusID:
             return button(identifier: identifier, title: "Status", action: #selector(showStatus))
         case Self.brightnessID:
-            return popoverItem(identifier: identifier, title: "Brightness", symbol: "sun.max.fill", color: .systemYellow, contentID: Self.brightnessLevelsID)
+            return launcherItem(identifier: identifier, title: "Brightness", symbol: "sun.max.fill", color: .systemYellow, action: #selector(toggleBrightnessControls))
         case Self.volumeID:
-            return popoverItem(identifier: identifier, title: "Audio", symbol: "speaker.wave.2.fill", color: .systemBlue, contentID: Self.audioLevelsID)
+            return launcherItem(identifier: identifier, title: "Audio", symbol: "speaker.wave.2.fill", color: .systemBlue, action: #selector(toggleAudioControls))
         case Self.brightnessLevelsID:
             return levelControlItem(
                 identifier: identifier,
@@ -302,18 +341,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         }
     }
 
-    private func popoverItem(identifier: NSTouchBarItem.Identifier, title: String, symbol: String, color: NSColor, contentID: NSTouchBarItem.Identifier) -> NSTouchBarItem {
-        let item = NSPopoverTouchBarItem(identifier: identifier)
+    private func launcherItem(identifier: NSTouchBarItem.Identifier, title: String, symbol: String, color: NSColor, action: Selector) -> NSTouchBarItem {
+        let item = NSCustomTouchBarItem(identifier: identifier)
         let launcher = levelButton(symbol: symbol, description: "Show " + title.lowercased() + " controls", color: color,
-                                   action: #selector(NSPopoverTouchBarItem.showPopover(_:)), enabled: true)
-        launcher.target = item
-        item.collapsedRepresentation = launcher
-        item.customizationLabel = title
-        item.showsCloseButton = true
-        let controls = NSTouchBar()
-        controls.delegate = self
-        controls.defaultItemIdentifiers = [contentID]
-        item.popoverTouchBar = controls
+                                   action: action, enabled: true)
+        if identifier == Self.brightnessID { brightnessLauncher = launcher } else { audioLauncher = launcher }
+        item.view = launcher
         return item
     }
 
@@ -352,7 +385,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         slider.isEnabled = value != nil
         slider.trackFillColor = color
         slider.setAccessibilityLabel(title)
-        slider.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        slider.widthAnchor.constraint(equalToConstant: 100).isActive = true
         stack.addArrangedSubview(decrease)
         stack.addArrangedSubview(slider)
         stack.addArrangedSubview(increase)

@@ -62,20 +62,37 @@ struct RegressionTests {
         let infoID = NSTouchBarItem.Identifier("com.johefernan.clawbar.info")
         let statusItem = liveBar.item(forIdentifier: statusID)
         let infoItem = liveBar.item(forIdentifier: infoID)
-        let brightnessItem = liveBar.item(forIdentifier: brightnessID) as? NSPopoverTouchBarItem
-        let audioItem = liveBar.item(forIdentifier: volumeID) as? NSPopoverTouchBarItem
-        expect(statusItem != nil && infoItem != nil && brightnessItem != nil && audioItem != nil, "create separate native control popovers")
-        for (popover, contentName, expectedButtons, sliderAction) in [
-            (brightnessItem, "com.johefernan.clawbar.brightness.levels", 2, "brightnessChanged:"),
-            (audioItem, "com.johefernan.clawbar.audio.levels", 3, "volumeChanged:")
+        let brightnessItem = liveBar.item(forIdentifier: brightnessID) as? NSCustomTouchBarItem
+        let audioItem = liveBar.item(forIdentifier: volumeID) as? NSCustomTouchBarItem
+        guard let brightnessButton = brightnessItem?.view as? NSButton,
+              let audioButton = audioItem?.view as? NSButton else { fatalError("missing launcher buttons") }
+        expect(brightnessButton.target === presenter && audioButton.target === presenter, "launchers target the retained presenter")
+        let brightnessLevelsID = NSTouchBarItem.Identifier("com.johefernan.clawbar.brightness.levels")
+        let audioLevelsID = NSTouchBarItem.Identifier("com.johefernan.clawbar.audio.levels")
+        func tap(_ button: NSButton) {
+            expect(button.sendAction(button.action, to: button.target), "launcher action is delivered")
+        }
+        for _ in 0..<10 {
+            tap(brightnessButton)
+            expect(liveBar.defaultItemIdentifiers.contains(brightnessLevelsID) && !liveBar.defaultItemIdentifiers.contains(audioLevelsID), "sun tap expands brightness in the existing bar")
+            expect(brightnessButton.toolTip == "Hide brightness controls", "brightness label tracks expansion")
+            tap(brightnessButton)
+            expect(!liveBar.defaultItemIdentifiers.contains(brightnessLevelsID), "second sun tap collapses brightness")
+            tap(audioButton)
+            expect(liveBar.defaultItemIdentifiers.contains(audioLevelsID), "speaker tap expands audio")
+            tap(brightnessButton)
+            expect(liveBar.defaultItemIdentifiers.contains(brightnessLevelsID) && !liveBar.defaultItemIdentifiers.contains(audioLevelsID), "switching controllers closes the previous menu to preserve space")
+            tap(brightnessButton)
+            tap(audioButton)
+            tap(audioButton)
+            expect(!liveBar.defaultItemIdentifiers.contains(audioLevelsID), "second speaker tap collapses audio")
+            expect(liveBar.item(forIdentifier: statusID) === statusItem && liveBar.item(forIdentifier: infoID) === infoItem, "taps preserve status/page item identity")
+        }
+        for (contentID, expectedButtons, sliderAction) in [
+            (brightnessLevelsID, 2, "brightnessChanged:"), (audioLevelsID, 3, "volumeChanged:")
         ] {
-            guard let popover else { fatalError("missing popover") }
-            expect(popover.showsCloseButton, "each menu has a native close control")
-            let launcher = popover.collapsedRepresentation as? NSButton
-            expect(launcher?.target === popover && launcher?.action == #selector(NSPopoverTouchBarItem.showPopover(_:)), "launcher opens its own popover")
-            let contentID = NSTouchBarItem.Identifier(contentName)
-            expect(popover.popoverTouchBar.defaultItemIdentifiers == [contentID], "each popover owns its controller")
-            let content = popover.popoverTouchBar.item(forIdentifier: contentID) as? NSCustomTouchBarItem
+            tap(contentID == brightnessLevelsID ? brightnessButton : audioButton)
+            let content = liveBar.item(forIdentifier: contentID) as? NSCustomTouchBarItem
             guard let stack = content?.view as? NSStackView else { fatalError("missing control stack") }
             let sliders = stack.arrangedSubviews.compactMap { $0 as? NSSlider }
             let buttons = stack.arrangedSubviews.compactMap { $0 as? NSButton }
@@ -87,6 +104,8 @@ struct RegressionTests {
                 expect(buttons.last?.action == NSSelectorFromString("toggleMute"), "audio menu always contains mute")
             }
         }
+        presenter.configureControls(showBrightness: true, showVolume: false)
+        expect(!liveBar.defaultItemIdentifiers.contains(audioLevelsID), "hiding audio also collapses its active controls")
         for _ in 0..<10 {
             presenter.configureControls(showBrightness: false, showVolume: true)
             expect(!liveBar.defaultItemIdentifiers.contains(brightnessID) && liveBar.defaultItemIdentifiers.contains(volumeID), "hide brightness without hiding audio")

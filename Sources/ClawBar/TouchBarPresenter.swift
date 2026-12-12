@@ -81,11 +81,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     // Native popovers do not reliably open from the private system-modal bar.
     // Keep that bar installed and insert/remove only the selected controller.
     private func updateControlsLayout() {
-        var ids = Self.defaultItemIdentifiers(showBrightness: showsBrightness, showVolume: showsVolume)
-        if expandedControl == .brightness, let index = ids.firstIndex(of: Self.brightnessID) {
-            ids.insert(Self.brightnessLevelsID, at: index + 1)
-        } else if expandedControl == .audio, let index = ids.firstIndex(of: Self.volumeID) {
-            ids.insert(Self.audioLevelsID, at: index + 1)
+        let ids: [NSTouchBarItem.Identifier]
+        switch expandedControl {
+        case .brightness: ids = [.flexibleSpace, Self.brightnessLevelsID, .flexibleSpace]
+        case .audio: ids = [.flexibleSpace, Self.audioLevelsID, .flexibleSpace]
+        case nil: ids = Self.defaultItemIdentifiers(showBrightness: showsBrightness, showVolume: showsVolume)
         }
         bar?.defaultItemIdentifiers = ids
         for (button, title, expanded) in [(brightnessLauncher, "brightness", expandedControl == .brightness),
@@ -403,6 +403,9 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         let close = levelButton(symbol: "xmark", description: "Hide " + title.lowercased() + " controls", color: color,
                                 action: #selector(collapseControls), enabled: true)
         stack.addArrangedSubview(close)
+        // Explicit size prevents AppKit from dropping a custom item whose fitting width is ambiguous.
+        let buttonCount: CGFloat = identifier == Self.audioLevelsID ? 4 : 3
+        stack.widthAnchor.constraint(equalToConstant: 100 + buttonCount * 34 + buttonCount * 3).isActive = true
         stack.heightAnchor.constraint(equalToConstant: 30).isActive = true
         item.view = stack
         if identifier == Self.brightnessLevelsID {

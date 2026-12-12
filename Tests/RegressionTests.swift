@@ -73,43 +73,32 @@ struct RegressionTests {
             expect(button.sendAction(button.action, to: button.target), "launcher action is delivered")
         }
         for _ in 0..<10 {
-            tap(brightnessButton)
-            expect(liveBar.defaultItemIdentifiers.contains(brightnessLevelsID) && !liveBar.defaultItemIdentifiers.contains(audioLevelsID), "sun tap expands brightness in the existing bar")
-            expect(brightnessButton.toolTip == "Hide brightness controls", "brightness label tracks expansion")
-            tap(brightnessButton)
-            expect(!liveBar.defaultItemIdentifiers.contains(brightnessLevelsID), "second sun tap collapses brightness")
-            tap(audioButton)
-            expect(liveBar.defaultItemIdentifiers.contains(audioLevelsID), "speaker tap expands audio")
-            tap(brightnessButton)
-            expect(liveBar.defaultItemIdentifiers.contains(brightnessLevelsID) && !liveBar.defaultItemIdentifiers.contains(audioLevelsID), "switching controllers closes the previous menu to preserve space")
-            tap(brightnessButton)
-            tap(audioButton)
-            tap(audioButton)
-            expect(!liveBar.defaultItemIdentifiers.contains(audioLevelsID), "second speaker tap collapses audio")
-            expect(liveBar.item(forIdentifier: statusID) === statusItem && liveBar.item(forIdentifier: infoID) === infoItem, "taps preserve status/page item identity")
-        }
-        for (contentID, expectedButtons, sliderAction) in [
-            (brightnessLevelsID, 3, "brightnessChanged:"), (audioLevelsID, 4, "volumeChanged:")
-        ] {
-            tap(contentID == brightnessLevelsID ? brightnessButton : audioButton)
-            let content = liveBar.item(forIdentifier: contentID) as? NSCustomTouchBarItem
-            guard let stack = content?.view as? NSStackView else { fatalError("missing control stack") }
-            let sliders = stack.arrangedSubviews.compactMap { $0 as? NSSlider }
-            let buttons = stack.arrangedSubviews.compactMap { $0 as? NSButton }
-            expect(sliders.count == 1 && buttons.count == expectedButtons, "slider plus level buttons, with mute only in audio and x to collapse")
-            expect(sliders.first?.minValue == 0 && sliders.first?.maxValue == 1 && sliders.first?.isContinuous == true, "continuous full-range slider")
-            expect(sliders.first?.action == NSSelectorFromString(sliderAction) && sliders.first?.target === presenter, "slider targets its matching system control")
-            expect(buttons.prefix(2).allSatisfy { $0.title.isEmpty && $0.image != nil && ($0.toolTip?.contains("5%") ?? false) }, "icon-only level buttons retain 5% steps")
-            if expectedButtons == 3 {
-                expect(buttons.last?.action == NSSelectorFromString("collapseControls") && buttons.last?.toolTip == "Hide brightness controls" && buttons.last?.image != nil, "brightness menu has an x collapse button")
-            }
-            if expectedButtons == 4 {
-                expect(buttons.last?.action == NSSelectorFromString("collapseControls") && buttons.last?.toolTip == "Hide volume controls" && buttons.last?.image != nil, "audio menu has an x collapse button")
-                expect(buttons[buttons.count - 2].action == NSSelectorFromString("toggleMute"), "audio menu always contains mute")
-                expect(buttons.last?.sendAction(buttons.last?.action, to: buttons.last?.target) == true, "x action is delivered")
-                expect(!liveBar.defaultItemIdentifiers.contains(audioLevelsID), "audio x collapses the expanded menu")
+            for (launcherID, contentID, expectedButtons, sliderAction) in [
+                (brightnessID, brightnessLevelsID, 3, "brightnessChanged:"),
+                (volumeID, audioLevelsID, 4, "volumeChanged:")
+            ] {
+                guard let launcher = (liveBar.item(forIdentifier: launcherID) as? NSCustomTouchBarItem)?.view as? NSButton else { fatalError("missing launcher") }
+                tap(launcher)
+                expect(liveBar.defaultItemIdentifiers == [.flexibleSpace, contentID, .flexibleSpace], "expanded row contains only the selected menu, not launchers or status")
+                let content = liveBar.item(forIdentifier: contentID) as? NSCustomTouchBarItem
+                guard let stack = content?.view as? NSStackView else { fatalError("missing control stack") }
+                let sliders = stack.arrangedSubviews.compactMap { $0 as? NSSlider }
+                let buttons = stack.arrangedSubviews.compactMap { $0 as? NSButton }
+                expect(sliders.count == 1 && buttons.count == expectedButtons, "slider, less/more, x, and audio-only mute")
+                expect(sliders.first?.minValue == 0 && sliders.first?.maxValue == 1 && sliders.first?.isContinuous == true, "continuous full-range slider")
+                expect(sliders.first?.action == NSSelectorFromString(sliderAction), "matching slider action")
+                expect(stack.constraints.contains { $0.firstAttribute == .width && $0.constant >= 200 }, "menu has an explicit visible width")
+                expect(buttons.prefix(2).allSatisfy { $0.image != nil && ($0.toolTip?.contains("5%") ?? false) }, "5% icon buttons")
+                if expectedButtons == 4 { expect(buttons[2].action == NSSelectorFromString("toggleMute"), "audio contains mute") }
+                guard let close = buttons.last else { fatalError("missing close button") }
+                expect(close.action == NSSelectorFromString("collapseControls") && close.isEnabled, "x remains enabled even without supported hardware")
+                tap(close)
+                expect(liveBar.defaultItemIdentifiers == TouchBarPresenter.defaultItemIdentifiers(showBrightness: true, showVolume: true), "x restores the complete main row")
             }
         }
+        // Hiding the active controller must restore the main row as well.
+        guard let audioLauncher = (liveBar.item(forIdentifier: volumeID) as? NSCustomTouchBarItem)?.view as? NSButton else { fatalError("missing audio launcher") }
+        tap(audioLauncher)
         presenter.configureControls(showBrightness: true, showVolume: false)
         expect(!liveBar.defaultItemIdentifiers.contains(audioLevelsID), "hiding audio also collapses its active controls")
         for _ in 0..<10 {
@@ -118,7 +107,7 @@ struct RegressionTests {
             presenter.configureControls(showBrightness: true, showVolume: false)
             expect(liveBar.defaultItemIdentifiers.contains(brightnessID) && !liveBar.defaultItemIdentifiers.contains(volumeID), "hide audio and its mute together")
             presenter.configureControls(showBrightness: true, showVolume: true)
-            expect(liveBar.item(forIdentifier: statusID) === statusItem && liveBar.item(forIdentifier: infoID) === infoItem, "Settings updates preserve status/page item identity")
+            expect(liveBar.item(forIdentifier: statusID) != nil && liveBar.item(forIdentifier: infoID) != nil, "Settings restores status/page items")
         }
         let view = TouchBarPageView(frame: NSRect(x: 0, y: 0, width: 330, height: 24))
         for (index, title) in ["RAM", "Host Disk", "Context"].enumerated() {

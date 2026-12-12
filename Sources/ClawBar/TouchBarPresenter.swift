@@ -77,14 +77,15 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         controllersExpanded: Bool
     ) -> [NSTouchBarItem.Identifier] {
         var identifiers = [logoID, textID, previousID, nextID, hostID, statusID]
-        if showBrightness || showVolume {
+        if showBrightness || showVolume || showMute {
+            identifiers.append(.flexibleSpace)
             identifiers.append(controlsID)
             if controllersExpanded {
                 if showBrightness { identifiers.append(brightnessID) }
                 if showVolume { identifiers.append(volumeID) }
+                if showMute { identifiers.append(muteID) }
             }
         }
-        if showMute { identifiers.append(muteID) }
         return identifiers
     }
 
@@ -238,11 +239,13 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         }
         if let isMuted = SystemControls.outputMuted() {
             muteButton?.image = symbolImage(isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", description: isMuted ? "Unmute audio" : "Mute audio")
+            muteButton?.contentTintColor = isMuted ? .systemRed : .systemBlue
             muteButton?.toolTip = isMuted ? "Unmute audio" : "Mute audio"
             muteButton?.setAccessibilityLabel(isMuted ? "Unmute audio" : "Mute audio")
             muteButton?.isEnabled = true
         } else {
             muteButton?.image = symbolImage("speaker.slash.fill", description: "Mute unavailable")
+            muteButton?.contentTintColor = .systemGray
             muteButton?.toolTip = "Mute is unavailable for the current output device"
             muteButton?.isEnabled = false
         }
@@ -279,16 +282,26 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         case Self.statusID:
             return button(identifier: identifier, title: "Status", action: #selector(showStatus))
         case Self.controlsID:
-            return button(
-                identifier: identifier,
-                title: controllersExpanded ? "Hide" : "Show",
+            let item = NSCustomTouchBarItem(identifier: identifier)
+            let label = controllersExpanded ? "Hide Touch Bar controls" : "Show Touch Bar controls"
+            let button = NSButton(
+                image: symbolImage("gearshape.fill", description: label),
+                target: self,
                 action: #selector(toggleControllers)
             )
+            button.isBordered = false
+            button.contentTintColor = .systemGray
+            button.imagePosition = .imageOnly
+            button.toolTip = label
+            button.setAccessibilityLabel(label)
+            item.view = button
+            return item
         case Self.brightnessID:
             return stepperItem(
                 identifier: identifier,
                 title: "Brightness",
                 symbol: "sun.max.fill",
+                color: .systemYellow,
                 value: SystemControls.displayBrightness(),
                 decreaseAction: #selector(decreaseBrightness),
                 increaseAction: #selector(increaseBrightness)
@@ -298,6 +311,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
                 identifier: identifier,
                 title: "Volume",
                 symbol: "speaker.wave.2.fill",
+                color: .systemBlue,
                 value: SystemControls.outputVolume(),
                 decreaseAction: #selector(decreaseVolume),
                 increaseAction: #selector(increaseVolume)
@@ -328,6 +342,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         identifier: NSTouchBarItem.Identifier,
         title: String,
         symbol: String,
+        color: NSColor,
         value: Float?,
         decreaseAction: Selector,
         increaseAction: Selector
@@ -340,7 +355,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         let imageView = NSImageView(image: symbolImage(symbol, description: title))
-        imageView.contentTintColor = NSColor(white: 0.92, alpha: 1)
+        imageView.contentTintColor = color
         imageView.imageScaling = .scaleProportionallyDown
         NSLayoutConstraint.activate([
             imageView.widthAnchor.constraint(equalToConstant: 15),
@@ -350,6 +365,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         let decrease = NSButton(title: "−", target: self, action: decreaseAction)
         let stepPercent = Int(Self.adjustmentStep * 100)
         let decreaseDescription = "Decrease " + title.lowercased() + " by " + String(stepPercent) + "%"
+        decrease.isBordered = false
+        decrease.contentTintColor = color
         decrease.toolTip = decreaseDescription
         decrease.setAccessibilityLabel(decreaseDescription)
         decrease.isEnabled = value.map { $0 > 0 } ?? false
@@ -358,11 +375,13 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         let valueLabel = NSTextField(labelWithString: value.map { Self.percentText($0) } ?? "—")
         valueLabel.alignment = .center
         valueLabel.font = .systemFont(ofSize: 10, weight: .medium)
-        valueLabel.textColor = NSColor(white: 0.92, alpha: 1)
+        valueLabel.textColor = color
         valueLabel.widthAnchor.constraint(equalToConstant: 30).isActive = true
 
         let increase = NSButton(title: "+", target: self, action: increaseAction)
         let increaseDescription = "Increase " + title.lowercased() + " by " + String(stepPercent) + "%"
+        increase.isBordered = false
+        increase.contentTintColor = color
         increase.toolTip = increaseDescription
         increase.setAccessibilityLabel(increaseDescription)
         increase.isEnabled = value.map { $0 < 1 } ?? false

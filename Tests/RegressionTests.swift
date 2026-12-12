@@ -33,23 +33,31 @@ struct RegressionTests {
         let allControls = TouchBarPresenter.defaultItemIdentifiers(
             showBrightness: true, showVolume: true, showMute: true, controllersExpanded: true
         ).map { $0.rawValue }
-        expect(Array(allControls.suffix(4)) == [
+        expect(Array(allControls.suffix(5)) == [
+            NSTouchBarItem.Identifier.flexibleSpace.rawValue,
             "com.johefernan.clawbar.controls",
             "com.johefernan.clawbar.brightness",
             "com.johefernan.clawbar.volume",
             "com.johefernan.clawbar.mute"
-        ], "brightness, volume, and mute controls follow the status items with mute at the far right")
+        ], "colored controllers are right-aligned with mute at the far right")
         let collapsedControls = TouchBarPresenter.defaultItemIdentifiers(
             showBrightness: true, showVolume: true, showMute: true, controllersExpanded: false
         ).map { $0.rawValue }
-        expect(Array(collapsedControls.suffix(2)) == ["com.johefernan.clawbar.controls", "com.johefernan.clawbar.mute"] &&
+        expect(Array(collapsedControls.suffix(2)) == [
+                   NSTouchBarItem.Identifier.flexibleSpace.rawValue,
+                   "com.johefernan.clawbar.controls"
+               ] &&
                !collapsedControls.contains("com.johefernan.clawbar.brightness") &&
-               !collapsedControls.contains("com.johefernan.clawbar.volume"),
-               "brightness and volume collapse behind the Show control while mute stays at the far right")
+               !collapsedControls.contains("com.johefernan.clawbar.volume") &&
+               !collapsedControls.contains("com.johefernan.clawbar.mute"),
+               "gear collapses brightness, volume, and mute at the right margin")
         let muteOnly = TouchBarPresenter.defaultItemIdentifiers(
-            showBrightness: false, showVolume: false, showMute: true, controllersExpanded: false
+            showBrightness: false, showVolume: false, showMute: true, controllersExpanded: true
         ).map { $0.rawValue }
-        expect(muteOnly.last == "com.johefernan.clawbar.mute", "mute remains the rightmost item when other controls are hidden")
+        expect(Array(muteOnly.suffix(2)) == [
+            "com.johefernan.clawbar.controls",
+            "com.johefernan.clawbar.mute"
+        ], "mute remains the rightmost item when shown alone")
         let noOptionalControls = TouchBarPresenter.defaultItemIdentifiers(
             showBrightness: false, showVolume: false, showMute: false, controllersExpanded: false
         ).map { $0.rawValue }

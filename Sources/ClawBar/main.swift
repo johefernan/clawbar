@@ -6,6 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let showBrightnessKey = "showTouchBarBrightnessControl"
     private static let showVolumeKey = "showTouchBarVolumeControl"
     private static let showMuteKey = "showTouchBarMuteControl"
+    private static let controllersExpandedKey = "touchBarBrightnessVolumeExpanded"
 
     private var statusItem: NSStatusItem?
     private let touchBar = TouchBarPresenter()
@@ -37,15 +38,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [
             Self.showBrightnessKey: true,
             Self.showVolumeKey: true,
-            Self.showMuteKey: true
+            Self.showMuteKey: true,
+            Self.controllersExpandedKey: false
         ])
         setupMenu()
         touchBar.onStatus = { [weak self] in self?.showStatus() }
         touchBar.onHost = { [weak self] in self?.showHostOnly() }
+        touchBar.onControllersExpandedChange = { expanded in
+            UserDefaults.standard.set(expanded, forKey: Self.controllersExpandedKey)
+        }
         touchBar.configureControls(
             showBrightness: UserDefaults.standard.bool(forKey: Self.showBrightnessKey),
             showVolume: UserDefaults.standard.bool(forKey: Self.showVolumeKey),
-            showMute: UserDefaults.standard.bool(forKey: Self.showMuteKey)
+            showMute: UserDefaults.standard.bool(forKey: Self.showMuteKey),
+            controllersExpanded: UserDefaults.standard.bool(forKey: Self.controllersExpandedKey)
         )
         _ = touchBar.install()
         render()
@@ -206,7 +212,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.set(showBrightness, forKey: Self.showBrightnessKey)
         UserDefaults.standard.set(showVolume, forKey: Self.showVolumeKey)
         UserDefaults.standard.set(showMute, forKey: Self.showMuteKey)
-        touchBar.configureControls(showBrightness: showBrightness, showVolume: showVolume, showMute: showMute)
+        touchBar.configureControls(
+            showBrightness: showBrightness,
+            showVolume: showVolume,
+            showMute: showMute,
+            controllersExpanded: UserDefaults.standard.bool(forKey: Self.controllersExpandedKey)
+        )
     }
 
     private func showStatus() {

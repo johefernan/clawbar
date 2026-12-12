@@ -11,6 +11,7 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private static let nextID = NSTouchBarItem.Identifier("com.johefernan.clawbar.next")
     private static let statusID = NSTouchBarItem.Identifier("com.johefernan.clawbar.status")
     private static let hostID = NSTouchBarItem.Identifier("com.johefernan.clawbar.host")
+    private static let controlsID = NSTouchBarItem.Identifier("com.johefernan.clawbar.controls")
     private static let brightnessID = NSTouchBarItem.Identifier("com.johefernan.clawbar.brightness")
     private static let volumeID = NSTouchBarItem.Identifier("com.johefernan.clawbar.volume")
     private static let muteID = NSTouchBarItem.Identifier("com.johefernan.clawbar.mute")
@@ -35,8 +36,10 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
     private var showsBrightness = true
     private var showsVolume = true
     private var showsMute = true
+    private var controllersExpanded = false
     var onStatus: (() -> Void)?
     var onHost: (() -> Void)?
+    var onControllersExpandedChange: ((Bool) -> Void)?
 
     func install() -> Bool {
         guard PrivateTouchBar.available else { return false }
@@ -54,11 +57,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         return true
     }
 
-    func configureControls(showBrightness: Bool, showVolume: Bool, showMute: Bool) {
-        guard showsBrightness != showBrightness || showsVolume != showVolume || showsMute != showMute else { return }
+    func configureControls(showBrightness: Bool, showVolume: Bool, showMute: Bool, controllersExpanded: Bool) {
+        guard showsBrightness != showBrightness || showsVolume != showVolume || showsMute != showMute || self.controllersExpanded != controllersExpanded else { return }
         showsBrightness = showBrightness
         showsVolume = showVolume
         showsMute = showMute
+        self.controllersExpanded = controllersExpanded
         guard bar != nil else { return }
         if let bar { PrivateTouchBar.dismiss(bar) }
         buildBar()
@@ -66,10 +70,20 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         refreshSystemControls()
     }
 
-    static func defaultItemIdentifiers(showBrightness: Bool, showVolume: Bool, showMute: Bool) -> [NSTouchBarItem.Identifier] {
+    static func defaultItemIdentifiers(
+        showBrightness: Bool,
+        showVolume: Bool,
+        showMute: Bool,
+        controllersExpanded: Bool
+    ) -> [NSTouchBarItem.Identifier] {
         var identifiers = [logoID, textID, previousID, nextID, hostID, statusID]
-        if showBrightness { identifiers.append(brightnessID) }
-        if showVolume { identifiers.append(volumeID) }
+        if showBrightness || showVolume {
+            identifiers.append(controlsID)
+            if controllersExpanded {
+                if showBrightness { identifiers.append(brightnessID) }
+                if showVolume { identifiers.append(volumeID) }
+            }
+        }
         if showMute { identifiers.append(muteID) }
         return identifiers
     }
@@ -80,7 +94,8 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         next.defaultItemIdentifiers = Self.defaultItemIdentifiers(
             showBrightness: showsBrightness,
             showVolume: showsVolume,
-            showMute: showsMute
+            showMute: showsMute,
+            controllersExpanded: controllersExpanded
         )
         bar = next
         pageView = nil
@@ -156,6 +171,16 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         pageIndex = 0
         renderCurrentPage()
         onHost?()
+    }
+
+    @objc private func toggleControllers() {
+        controllersExpanded.toggle()
+        guard let bar else { return }
+        PrivateTouchBar.dismiss(bar)
+        buildBar()
+        if let bar { PrivateTouchBar.present(bar, placement: 1, trayID: Self.trayID) }
+        refreshSystemControls()
+        onControllersExpandedChange?(controllersExpanded)
     }
 
     @objc private func decreaseBrightness() {
@@ -253,6 +278,12 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             return button(identifier: identifier, title: "Host", action: #selector(showHost))
         case Self.statusID:
             return button(identifier: identifier, title: "Status", action: #selector(showStatus))
+        case Self.controlsID:
+            return button(
+                identifier: identifier,
+                title: controllersExpanded ? "Hide" : "Show",
+                action: #selector(toggleControllers)
+            )
         case Self.brightnessID:
             return stepperItem(
                 identifier: identifier,

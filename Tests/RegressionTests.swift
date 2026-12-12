@@ -89,19 +89,25 @@ struct RegressionTests {
             expect(liveBar.item(forIdentifier: statusID) === statusItem && liveBar.item(forIdentifier: infoID) === infoItem, "taps preserve status/page item identity")
         }
         for (contentID, expectedButtons, sliderAction) in [
-            (brightnessLevelsID, 2, "brightnessChanged:"), (audioLevelsID, 3, "volumeChanged:")
+            (brightnessLevelsID, 3, "brightnessChanged:"), (audioLevelsID, 4, "volumeChanged:")
         ] {
             tap(contentID == brightnessLevelsID ? brightnessButton : audioButton)
             let content = liveBar.item(forIdentifier: contentID) as? NSCustomTouchBarItem
             guard let stack = content?.view as? NSStackView else { fatalError("missing control stack") }
             let sliders = stack.arrangedSubviews.compactMap { $0 as? NSSlider }
             let buttons = stack.arrangedSubviews.compactMap { $0 as? NSButton }
-            expect(sliders.count == 1 && buttons.count == expectedButtons, "slider plus level buttons, with mute only in audio")
+            expect(sliders.count == 1 && buttons.count == expectedButtons, "slider plus level buttons, with mute only in audio and x to collapse")
             expect(sliders.first?.minValue == 0 && sliders.first?.maxValue == 1 && sliders.first?.isContinuous == true, "continuous full-range slider")
             expect(sliders.first?.action == NSSelectorFromString(sliderAction) && sliders.first?.target === presenter, "slider targets its matching system control")
             expect(buttons.prefix(2).allSatisfy { $0.title.isEmpty && $0.image != nil && ($0.toolTip?.contains("5%") ?? false) }, "icon-only level buttons retain 5% steps")
             if expectedButtons == 3 {
-                expect(buttons.last?.action == NSSelectorFromString("toggleMute"), "audio menu always contains mute")
+                expect(buttons.last?.action == NSSelectorFromString("collapseControls") && buttons.last?.toolTip == "Hide brightness controls" && buttons.last?.image != nil, "brightness menu has an x collapse button")
+            }
+            if expectedButtons == 4 {
+                expect(buttons.last?.action == NSSelectorFromString("collapseControls") && buttons.last?.toolTip == "Hide volume controls" && buttons.last?.image != nil, "audio menu has an x collapse button")
+                expect(buttons[buttons.count - 2].action == NSSelectorFromString("toggleMute"), "audio menu always contains mute")
+                expect(buttons.last?.sendAction(buttons.last?.action, to: buttons.last?.target) == true, "x action is delivered")
+                expect(!liveBar.defaultItemIdentifiers.contains(audioLevelsID), "audio x collapses the expanded menu")
             }
         }
         presenter.configureControls(showBrightness: true, showVolume: false)

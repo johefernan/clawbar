@@ -109,6 +109,11 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
         updateControlsLayout()
     }
 
+    @objc private func collapseControls() {
+        expandedControl = nil
+        updateControlsLayout()
+    }
+
     @discardableResult
     func makeTouchBar() -> NSTouchBar {
         let next = NSTouchBar()
@@ -395,6 +400,9 @@ final class TouchBarPresenter: NSObject, NSTouchBarDelegate {
             stack.addArrangedSubview(mute)
             muteButton = mute
         }
+        let close = levelButton(symbol: "xmark", description: "Hide " + title.lowercased() + " controls", color: color,
+                                action: #selector(collapseControls), enabled: true)
+        stack.addArrangedSubview(close)
         stack.heightAnchor.constraint(equalToConstant: 30).isActive = true
         item.view = stack
         if identifier == Self.brightnessLevelsID {

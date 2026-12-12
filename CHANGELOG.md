@@ -8,7 +8,7 @@ Notable changes to ClawBar are documented here.
 
 - Separate right-aligned brightness and audio buttons that expand/collapse their controls in place.
 - Continuous brightness and volume sliders alongside color-coded low/high icon buttons with 5% adjustments per tap.
-- Mute inside the expanded audio controller, with a red muted state.
+- Added an **×** button at the end of each expanded controller to collapse its menu without retapping the launcher.
 
 ### Changed
 
@@ -19,4 +19,4 @@ Notable changes to ClawBar are documented here.
 ### Fixed
 
 - Replaced nonworking native popover launchers in the system-modal Touch Bar with presenter-owned button actions and in-place item updates. The parent bar and status/page items are preserved; hiding an expanded controller also collapses it.
-- Added regression coverage for independent visibility, actual launcher action dispatch and repeated expand/collapse/switching, slider ranges/actions, icon-only buttons, and audio-only mute. Native compilation and physical Touch Bar behavior remain pending target-Mac verification.
+- Added regression coverage for independent visibility, actual launcher action dispatch and repeated expand/collapse/switching, x close-button wiring and collapse, slider ranges/actions, icon-only buttons, and audio-only mute. Native compilation and physical Touch Bar behavior remain pending target-Mac verification.

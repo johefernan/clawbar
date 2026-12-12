@@ -78,7 +78,9 @@ enum SystemControls {
     }
 
     private static var volumeSelectors: [AudioObjectPropertySelector] {
-        [kAudioHardwareServiceDeviceProperty_VirtualMasterVolume, kAudioDevicePropertyVolumeScalar]
+        // AudioHardwareService.h defines this selector as 'vmvc', but the
+        // constant is not imported by every CoreAudio Swift SDK overlay.
+        [AudioObjectPropertySelector(0x766D_7663), kAudioDevicePropertyVolumeScalar]
     }
 
     private static var muteSelectors: [AudioObjectPropertySelector] {
